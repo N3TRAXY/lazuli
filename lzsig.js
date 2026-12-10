@@ -1,13 +1,13 @@
 // Lazuli — accès depuis internet : signalisation + chiffrement, partagé entre le téléphone (navigateur) et le PC (Electron, processus principal).
 // - Signalisation : serveur public gratuit PeerJS (sans compte). Il refuse les messages qui ne ressemblent pas à ceux de la
 //   bibliothèque officielle : on envoie donc une « offre » au format officiel et nos données voyagent dans « metadata ».
-// - Tout ce qui passe par le relais est chiffré (AES-GCM) avec une clé tirée du mot de passe (PBKDF2) : le relais ne voit ni le
-//   mot de passe ni les adresses. Réussir à déchiffrer = connaître le mot de passe (dans les deux sens), et les empreintes DTLS
-//   des deux côtés sont dans les blocs chiffrés : personne au milieu ne peut se glisser dans le flux WebRTC.
+// - Pas de mot de passe : le PC demande l'accord à chaque appareil inconnu. Le téléphone et le PC fabriquent une clé commune
+//   (échange ECDH P-256) ; tout ce qui passe ensuite par le relais est chiffré (AES-GCM), et les empreintes DTLS des deux côtés
+//   sont dans les blocs chiffrés. Un « code de vérification » à 4 chiffres, tiré de cette clé, s'affiche sur le PC et sur le
+//   téléphone : s'ils sont identiques, personne ne s'est glissé au milieu. Les appareils de confiance prouvent qu'ils ont leur jeton.
 (function (root) {
   'use strict';
   const SERVER = 'wss://0.peerjs.com:443/peerjs';
-  const ITER = 150000;
   const enc = new TextEncoder(), dec = new TextDecoder();
   const subtle = () => { const s = globalThis.crypto && globalThis.crypto.subtle; if (!s) throw new Error('Chiffrement indisponible : ouvre l\'appli en HTTPS.'); return s; };
   const b64 = u => { const a = new Uint8Array(u); let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
@@ -15,11 +15,13 @@
   const rnd = n => globalThis.crypto.getRandomValues(new Uint8Array(n));
   const hex = n => Array.from(rnd(n), b => b.toString(16).padStart(2, '0')).join('');
 
-  // clé de 32 octets (base64) tirée du mot de passe
-  async function derive(pw, salt, iter) {
-    const base = await subtle().importKey('raw', enc.encode(String(pw).normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
-    return b64(await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: ub64(salt), iterations: iter || ITER }, base, 256));
+  // échange de clés : chacun crée une paire éphémère, envoie sa clé publique, et calcule le même secret
+  async function ecdhNew() { const kp = await subtle().generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']); return { kp, pub: b64(await subtle().exportKey('raw', kp.publicKey)) }; }
+  async function ecdhKey(me, otherPub, ctx) {
+    const o = await subtle().importKey('raw', ub64(otherPub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    return hmac(b64(await subtle().deriveBits({ name: 'ECDH', public: o }, me.kp.privateKey, 256)), ctx);
   }
+  const sas = async k => { const h = ub64(await hmac(k, 'lazuli-sas')); return String(((h[0] << 16) | (h[1] << 8) | h[2]) % 10000).padStart(4, '0'); };
   async function hmac(k, msg) {
     const key = await subtle().importKey('raw', ub64(k), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     return b64(await subtle().sign('HMAC', key, enc.encode(msg)));
@@ -70,6 +72,6 @@
     }
   }
 
-  const L = { SERVER, ITER, Sig, derive, hmac, seal, open, fp, eq, hex, b64 };
+  const L = { SERVER, Sig, ecdhNew, ecdhKey, sas, hmac, seal, open, fp, eq, hex, b64 };
   if (typeof module === 'object' && module.exports) module.exports = L; else root.LZ = L;
 })(typeof self !== 'undefined' ? self : this);

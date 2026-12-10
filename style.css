@@ -48,3 +48,5 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 .rec .rgo{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit}
 .rec .rdel{flex:0 0 44px;background:transparent;color:var(--tx2);border:1px solid var(--line);border-radius:12px;font-size:16px}
 #ncode{font-size:22px;letter-spacing:2px;font-variant-numeric:tabular-nums}
+.inst{display:flex;align-items:center;gap:12px;border-color:var(--acc)}.inst>div{flex:1;display:flex;flex-direction:column;gap:2px}.inst .btn{flex:0 0 auto}
+.sas{font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:10px 0 4px;font-variant-numeric:tabular-nums}
