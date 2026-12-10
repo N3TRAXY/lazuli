@@ -50,3 +50,4 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 #ncode{font-size:22px;letter-spacing:2px;font-variant-numeric:tabular-nums}
 .inst{display:flex;align-items:center;gap:12px;border-color:var(--acc)}.inst>div{flex:1;display:flex;flex-direction:column;gap:2px}.inst .btn{flex:0 0 auto}
 .sas{font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:10px 0 4px;font-variant-numeric:tabular-nums}
+.inst .instx{background:transparent;border:0;color:var(--tx2);font-size:16px;padding:6px}

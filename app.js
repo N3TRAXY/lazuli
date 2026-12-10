@@ -79,7 +79,7 @@ const buzz = ms => { if (on('vibe')) navigator.vibrate?.(ms); };
 $('#go').onclick = connect;
 // Prépare la connexion WebRTC et l'offre (commun au Wi-Fi et à internet)
 async function makeOffer(ice) {
-    ad.h = baseH(); ad.f = +prefs.fps; ad.bad = ad.good = ad.n = 0;
+    ad.h = baseH(); ad.f = +prefs.fps; ad.bad = ad.good = ad.n = 0; ad.rtt0 = 0;
     pc = new RTCPeerConnection({ iceServers: ice });
     pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
     ch = pc.createDataChannel('in', { ordered: true });
@@ -140,10 +140,12 @@ async function stats() {
     if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime * 1000;
   });
   if (prefs.quality === 'auto' && last.t) {
-    const slow = (ad.n = (ad.n || 0) + 1) > 6 && (dec > 900 / ad.f || drop > 4 || jb > 150); // pas le nombre d'i/s : un écran immobile en envoie peu, ce n'est pas un ralentissement
+    if (rtt > 0) ad.rtt0 = ad.rtt0 ? Math.min(ad.rtt0, rtt) : rtt; // meilleur ping vu : s'il grimpe, la ligne sature (les images font la queue)
+    const queued = NET && (jb > 80 || (ad.rtt0 && rtt > ad.rtt0 + 50));
+    const slow = (ad.n = (ad.n || 0) + 1) > 6 && (dec > 900 / ad.f || drop > 4 || jb > 150 || queued); // pas le nombre d'i/s : un écran immobile en envoie peu, ce n'est pas un ralentissement
     if (slow) { ad.bad++; ad.good = 0; } else { ad.good++; ad.bad = Math.max(0, ad.bad - 1); }
     const i = LADDER.findIndex(x => x <= ad.h);
-    if (ad.bad >= 4) { // trop lourd pour l'appareil ou le Wi-Fi : on allège
+    if (ad.bad >= (NET ? 2 : 4)) { // trop lourd pour l'appareil ou le réseau : on allège (plus vite par internet)
       if (i >= 0 && i < LADDER.length - 1 && LADDER[i + 1] >= 540) ad.h = LADDER[i + 1]; else if (ad.f > 30) ad.f = ad.f > 45 ? 45 : 30;
       ad.bad = 0; sendCfg();
     } else if (ad.good >= 20) { // stable depuis 20 s : on remonte d'un cran
@@ -281,7 +283,8 @@ function drawNet() {
   const l = pcs(); $('#recent').hidden = !l.length;
   $('#rlist').innerHTML = l.map((p, i) => `<div class="rec"><button class="rgo" data-i="${i}"><b>💻 ${esc(p.name || 'PC')}</b><span class="muted small">${fmt(p.code)}${p.trust ? ' · appareil de confiance' : ''}</span></button><button class="rdel" data-del="${i}" aria-label="Oublier ce PC">✕</button></div>`).join('');
 }
-$('#ncode').addEventListener('input', e => { e.target.value = fmt(e.target.value.replace(/\D/g, '').slice(0, 6)); });
+$('#ncode').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = fmt(d); LS.set('lz-code', d || null); });
+{ const c = LS.get('lz-code') || pcs()[0]?.code; if (c && /^\d{1,6}$/.test(c)) $('#ncode').value = fmt(c); } // le dernier code tapé reste, même après avoir fermé l'appli
 $('#netf').addEventListener('submit', e => {
   e.preventDefault(); const code = $('#ncode').value.replace(/\D/g, '');
   if (code.length !== 6) return msg('<p class="muted">Le code du PC fait 6 chiffres.</p>');
@@ -290,7 +293,7 @@ $('#netf').addEventListener('submit', e => {
 $('#rlist').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const l = pcs();
   if (b.dataset.del != null) { const p = l[+b.dataset.del]; if (p && confirm(`Oublier « ${p.name || fmt(p.code)} » sur ce téléphone ?`)) { LS.set('lz-pcs', JSON.stringify(l.filter(x => x !== p))); drawNet(); } return; }
-  const p = l[+b.dataset.i]; if (p) { $('#ncode').value = fmt(p.code); netConnect(p.code); }
+  const p = l[+b.dataset.i]; if (p) { $('#ncode').value = fmt(p.code); LS.set('lz-code', p.code); netConnect(p.code); }
 });
 async function netConnect(code) {
   const btn = $('#ngo'), st = t => { btn.textContent = t; };
@@ -311,6 +314,7 @@ async function netConnect(code) {
     if (m.lz !== 'chal' || typeof m.nonce !== 'string' || typeof m.pub !== 'string') throw new Error('Réponse inattendue du PC : mets Lazuli à jour sur le PC.');
     ctx = m.nonce + '|' + me.pub + '|' + m.pub; k = await LZ.ecdhKey(me, m.pub, 'lz2|' + ctx);
     st('Préparation…');
+    NET = { code, pending: true };
     const sdp = await makeOffer(STUN);
     s.send(dst, { lz: 'offer', box: await LZ.seal(k, JSON.stringify({ sdp, dev: devId(), name: devName(), trust: rec.trust ? await LZ.hmac(rec.trust, 'lzt|' + ctx) : null,
       screen: rec.screen || '', quality: prefs.quality, fps: prefs.quality === 'auto' ? ad.f : +prefs.fps, h: ad.h, prio: prefs.prio }), 'lz2o|' + ctx) });
@@ -340,21 +344,24 @@ async function netConnect(code) {
     if (!linked && e.message === NOLINK && k && pc) { // dire au PC pourquoi (diagnostic dans Réglages › Mobile)
       try { const t = new Set(); (await pc.getStats()).forEach(r => { if (r.type === 'local-candidate') t.add(r.candidateType + (/:/.test(r.address || '') ? '6' : '')); }); s.send(dst, { lz: 'fail', box: await LZ.seal(k, JSON.stringify({ rc: [...t].join(',') || 'aucun' }), 'lz2f|' + ctx) }); await new Promise(r => setTimeout(r, 300)); } catch {}
     }
-    if (!linked) { cleanup(); msg(`<h2>Connexion impossible</h2><p class="muted">${esc(e.message === 'Failed to fetch' ? 'Pas d\'internet sur le téléphone ?' : e.message)}</p>`); } }
+    if (!linked) { NET = null; cleanup(); msg(`<h2>Connexion impossible</h2><p class="muted">${esc(e.message === 'Failed to fetch' ? 'Pas d\'internet sur le téléphone ?' : e.message)}</p>`); } }
   finally { s.close('fin'); btn.disabled = false; st('Se connecter'); drawNet(); }
 }
 
 // ---------- Installer l'appli (écran d'accueil) ----------
 const APP = 'https://n3traxy.github.io/lazuli/';
-const STANDALONE = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+const STANDALONE = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true || document.referrer.startsWith('android-app://') || new URLSearchParams(location.search).has('app');
+if (STANDALONE) LS.set('lz-installed', '1'); // vu une fois en appli installée : plus jamais de proposition
+const NOINST = STANDALONE || LS.get('lz-installed') === '1' || LS.get('lz-noinst') === '1';
 let instEv = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!STANDALONE) { $('#inst').hidden = false; $('#instb').hidden = false; } });
-addEventListener('appinstalled', () => { $('#inst').hidden = true; });
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!NOINST) { $('#inst').hidden = false; $('#instb').hidden = false; } });
+addEventListener('appinstalled', () => { $('#inst').hidden = true; LS.set('lz-installed', '1'); });
+$('#instx').onclick = () => { $('#inst').hidden = true; LS.set('lz-noinst', '1'); };
 $('#instb').onclick = async () => {
   if (LAN) { location.href = APP; return; }
   if (instEv) { instEv.prompt(); instEv = null; $('#inst').hidden = true; }
 };
-if (!STANDALONE) {
+if (!NOINST) {
   if (LAN) { $('#inst').hidden = false; $('#insth').textContent = 'Pour te connecter aussi hors de la maison : ouvre l\'appli Lazuli, puis installe-la.'; $('#instb').textContent = 'Ouvrir'; }
   else if (/iPhone|iPad/i.test(navigator.userAgent)) { $('#inst').hidden = false; $('#instb').hidden = true; $('#insth').innerHTML = 'Sur iPhone : touche <b>Partager</b> (carré avec flèche) puis <b>Sur l\'écran d\'accueil</b>.'; }
   else if (/Android/i.test(navigator.userAgent)) setTimeout(() => { if (!instEv && $('#inst').hidden) { $('#inst').hidden = false; $('#instb').hidden = true; $('#insth').innerHTML = 'Dans Chrome : menu <b>⋮</b> puis <b>Installer l\'application</b> (ou « Ajouter à l\'écran d\'accueil »).'; } }, 2500);
