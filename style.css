@@ -51,3 +51,20 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 .inst{display:flex;align-items:center;gap:12px;border-color:var(--acc)}.inst>div{flex:1;display:flex;flex-direction:column;gap:2px}.inst .btn{flex:0 0 auto}
 .sas{font-size:34px;font-weight:700;letter-spacing:8px;text-align:center;margin:10px 0 4px;font-variant-numeric:tabular-nums}
 .inst .instx{background:transparent;border:0;color:var(--tx2);font-size:16px;padding:6px}
+/* panneau « Lazuli » pendant une session */
+#bar .lzb img{width:20px;height:20px;border-radius:5px}
+.lzsheet{max-height:min(68vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:12px}
+.lzsheet section{margin-top:12px}.lzsheet h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--tx2)}
+.lz-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lz-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.lz-tiles div{background:var(--panel2);border-radius:10px;padding:7px 8px}.lz-tiles span{display:block;font-size:10px;color:var(--tx2)}.lz-tiles b{font-size:15px;font-variant-numeric:tabular-nums}
+.lz-media{display:flex;gap:10px;align-items:center}.lz-media img{width:44px;height:44px;border-radius:8px;object-fit:cover}.lz-media div{display:flex;flex-direction:column;min-width:0}.lz-media b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lz-row{display:flex;gap:6px;margin-top:8px}.lz-row button{flex:1;font-size:18px}
+.lz-vol{display:flex;align-items:center;gap:8px;margin-top:8px}.lz-vol input{flex:1;max-width:none;padding:0}.lz-vol span:last-child{min-width:52px;text-align:right;font-size:12px;color:var(--tx2)}
+.lz-games{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}.lz-games button{flex:0 0 96px;display:flex;flex-direction:column;gap:4px;padding:0;background:transparent;border:0}
+.lz-games i{display:grid;place-items:center;width:96px;height:45px;border-radius:8px;background:var(--panel2) center/cover;font-style:normal;font-weight:700;color:var(--tx2)}.lz-games small{font-size:10px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:96px;text-align:left}
+.lz-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.lz-grid button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:18px;padding:8px 2px}.lz-grid small{font-size:10px;color:var(--tx2);line-height:1.15}.lz-grid button.on{background:var(--acc)}.lz-grid button.on small{color:#fff}.lz-grid .danger{color:var(--bad)}
+.lz-sw{display:flex;gap:8px;flex-wrap:wrap}.lz-sw button{width:34px;height:34px;border-radius:50%;padding:0;border:2px solid #fff3}.lz-sw .off{background:var(--panel2);color:#fff;font-size:14px}
+.lz-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.lz-chips button{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12px}.lz-chips i{width:12px;height:12px;border-radius:50%}
+.lz-out{margin-top:12px;background:var(--panel2);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}.lz-out textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
+.lz-n{display:flex;flex-direction:column;gap:1px;border-top:1px solid var(--line);padding-top:6px}
+.lztoast{position:fixed;left:50%;top:calc(40px + env(safe-area-inset-top));transform:translateX(-50%);background:#000d;color:#fff;padding:8px 14px;border-radius:99px;font-size:13px;z-index:9;max-width:90vw;text-align:center}

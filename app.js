@@ -83,6 +83,7 @@ async function makeOffer(ice) {
     pc = new RTCPeerConnection({ iceServers: ice });
     pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
     ch = pc.createDataChannel('in', { ordered: true });
+    ch.onmessage = e => { try { window.onPcMsg?.(JSON.parse(e.data)); } catch {} }; // réponses du PC (panneau « Lazuli »)
     const v = $('#v'), ms = new MediaStream();
     pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {} };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState) && !$('#sess').hidden) leave('La connexion a été perdue.'); }; // avant la session : géré par la connexion elle-même
@@ -114,7 +115,7 @@ function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = n
 async function leave(why) {
   if (NET) { tx(['bye']); await new Promise(r => setTimeout(r, 200)); } else api('bye').catch(() => {});
   cleanup(); NET = null;
-  $('#sess').hidden = true; $('#home').hidden = false; $('#keys').hidden = true; $('#setsheet').hidden = true;
+  $('#sess').hidden = true; $('#home').hidden = false; for (const s of SHEETS) $(s).hidden = true;
   try { document.exitFullscreen?.(); } catch {}
   boot().then(() => why && msg(`<p class="muted">${esc(why)}</p>`));
 }
@@ -213,10 +214,17 @@ area.addEventListener('contextmenu', e => e.preventDefault());
 // ---------- Menu du bas rétractable ----------
 // Toucher la languette = ouvrir/fermer ; glisser vers le bas = cacher, vers le haut = montrer. Se cache tout seul après 4 s sans y toucher (réglable).
 let hideT = null;
-const sheetsOpen = () => !$('#keys').hidden || !$('#setsheet').hidden;
+const SHEETS = ['#keys', '#setsheet', '#lzsheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set', '#lzsheet': 'lz' };
+const sheetsOpen = () => SHEETS.some(s => !$(s).hidden);
+function openSheet(id) { // un seul panneau ouvert à la fois
+  const show = $(id).hidden;
+  for (const s of SHEETS) { $(s).hidden = !(show && s === id); $(`#bar [data-a="${SBTN[s]}"]`)?.classList.toggle('on', show && s === id); }
+  if (show && id === '#setsheet') syncSettings();
+  if (id === '#lzsheet') window.lzPanel?.(show);
+}
 function dock(open) {
   $('#dock').classList.toggle('open', open);
-  if (!open) { $('#keys').hidden = true; $('#setsheet').hidden = true; $$('#bar [data-a="keys"], #bar [data-a="set"]').forEach(b => b.classList.remove('on')); }
+  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz'].includes(b.dataset.a)) b.classList.remove('on'); }); window.lzPanel?.(false); }
   armHide();
 }
 function armHide() { clearTimeout(hideT); if (on('autohide') && $('#dock').classList.contains('open')) hideT = setTimeout(() => { if (!sheetsOpen() && document.activeElement !== $('#kb')) dock(false); else armHide(); }, 4000); }
@@ -234,8 +242,9 @@ $('#bar').onclick = async e => {
   const b = e.target.closest('button'); if (!b) return; armHide();
   switch (b.dataset.a) {
     case 'kbd': { const k = $('#kb'); k.value = ''; k.focus(); break; }
-    case 'keys': $('#setsheet').hidden = true; $('#bar [data-a="set"]').classList.remove('on'); $('#keys').hidden = !$('#keys').hidden; b.classList.toggle('on', !$('#keys').hidden); break;
-    case 'set': $('#keys').hidden = true; $('#bar [data-a="keys"]').classList.remove('on'); syncSettings(); $('#setsheet').hidden = !$('#setsheet').hidden; b.classList.toggle('on', !$('#setsheet').hidden); break;
+    case 'keys': openSheet('#keys'); break;
+    case 'lz': openSheet('#lzsheet'); break;
+    case 'set': openSheet('#setsheet'); break;
     case 'mode': setMode(mode === 'pad' ? 'touch' : 'pad'); break;
     case 'snd': { const v = $('#v'); v.muted = !v.muted; v.play().catch(() => {}); b.innerHTML = v.muted ? '🔇<small>Son</small>' : '🔊<small>Son</small>'; b.classList.toggle('on', !v.muted); break; }
     case 'scr': { if (!hello || hello.screens.length < 2) break; const i = hello.screens.findIndex(s => s.id === prefs.screen); const s = hello.screens[(i + 1) % hello.screens.length]; prefs.screen = s.id; LS.set('lz-screen', s.id); if (NET) tx(['scr', s.id]); else api('screen', { id: s.id }).catch(() => {}); break; }
