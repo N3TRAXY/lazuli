@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src * blob:; connect-src 'self' wss://0.peerjs.com">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Lazuli</title>
+<link rel="stylesheet" href="style.css">
+</head><body>
+<!-- Accueil -->
+<main id="home" class="page">
+  <header class="top"><img src="icon.svg" alt="" class="logo"><div><b>Lazuli</b><span id="pc" class="muted">mobile</span></div></header>
+  <section id="msg" class="card" hidden></section>
+  <section id="netc" class="card" hidden>
+    <h2>Se connecter à un PC</h2>
+    <form id="netf" autocomplete="off">
+      <label class="set col"><span>Code du PC</span><input id="ncode" inputmode="numeric" placeholder="123 456 789" maxlength="11" autocomplete="off" enterkeyhint="next"></label>
+      <label class="set col"><span>Mot de passe</span><input id="npw" type="password" maxlength="64" autocomplete="current-password" enterkeyhint="go"></label>
+      <label class="set"><span>Se souvenir de ce PC</span><input type="checkbox" class="sw" id="nsave" checked></label>
+      <button class="btn p big" id="ngo" type="submit">Se connecter</button>
+    </form>
+    <p class="muted small" id="nhint">Le code et le mot de passe sont sur le PC, dans <b>Lazuli › Réglages › Mobile</b> (« Accès depuis internet » doit être activé).</p>
+  </section>
+  <section id="recent" class="card" hidden><h2>PC récents</h2><div id="rlist"></div></section>
+  <section id="ready" class="card" hidden>
+    <h2>Sur le Wi-Fi de la maison</h2>
+    <label class="set"><span>Écran</span><select id="screen"></select></label>
+    <label class="set"><span>Qualité</span><select id="quality" data-k="quality"><option value="auto" selected>Auto (s'adapte)</option><option value="eco">Éco (720p)</option><option value="std">Normale (1080p)</option><option value="hd">HD (1440p)</option><option value="max">Max (pleine résolution)</option></select></label>
+    <label class="set"><span>Images par seconde</span><select id="fps" data-k="fps"><option value="30">30</option><option value="45">45</option><option value="60" selected>60</option></select></label>
+    <label class="set"><span>Mode du doigt</span><select id="mode"><option value="pad" selected>Pavé tactile (comme un PC portable)</option><option value="touch">Toucher direct (là où tu appuies)</option></select></label>
+    <button id="go" class="btn p big">Se connecter</button>
+    <p class="muted small">Le son du PC arrive aussi sur le téléphone. Sur le PC, une notification prévient que tu as la main.</p>
+  </section>
+  <section id="pairing" class="card" hidden>
+    <h2>Ajouter ce téléphone</h2>
+    <label class="set col"><span>Nom de ce téléphone</span><input id="devname" maxlength="40" value="Mon téléphone"></label>
+    <button id="pairgo" class="btn p big">Autoriser ce téléphone</button>
+  </section>
+</main>
+
+<!-- Session -->
+<div id="sess" hidden>
+  <video id="v" autoplay playsinline muted></video>
+  <div id="touch"></div>
+  <div id="stats" class="pill"></div>
+  <div id="dock" class="open">
+  <button id="tab" aria-label="Afficher ou cacher le menu"><span></span></button>
+  <nav id="bar">
+    <button data-a="kbd">⌨<small>Clavier</small></button>
+    <button data-a="keys">⌘<small>Touches</small></button>
+    <button data-a="mode" id="modeb">🖱<small>Pavé</small></button>
+    <button data-a="snd" id="sndb">🔇<small>Son</small></button>
+    <button data-a="scr">🖥<small>Écran</small></button>
+    <button data-a="full">⛶<small>Plein écran</small></button>
+    <button data-a="set">⚙<small>Réglages</small></button>
+    <button data-a="quit" class="danger">✕<small>Quitter</small></button>
+  </nav>
+  </div>
+  <div id="setsheet" class="sheet setsheet" hidden>
+    <div class="sh-h"><b>Réglages</b><span class="muted small">appliqués tout de suite</span></div>
+    <label class="set"><span>Qualité</span><select data-k="quality"><option value="auto">Auto (s'adapte)</option><option value="eco">Éco (720p)</option><option value="std">Normale (1080p)</option><option value="hd">HD (1440p)</option><option value="max">Max (pleine résolution)</option></select></label>
+    <label class="set"><span>Images par seconde</span><select data-k="fps"><option value="30">30</option><option value="45">45</option><option value="60">60</option></select></label>
+    <label class="set"><span>Priorité</span><select data-k="prio"><option value="sharp">Netteté (image toujours pleine taille)</option><option value="smooth">Fluidité (moins de latence)</option></select></label>
+    <label class="set"><span>Vitesse du pavé</span><input type="range" data-k="sens" min="0.4" max="2.5" step="0.1"></label>
+    <label class="set"><span>Défilement inversé</span><input type="checkbox" class="sw" data-k="invert"></label>
+    <label class="set"><span>Cacher le menu tout seul</span><input type="checkbox" class="sw" data-k="autohide"></label>
+    <label class="set"><span>Afficher les infos (i/s, ping)</span><input type="checkbox" class="sw" data-k="stats"></label>
+    <label class="set"><span>Garder l'écran allumé</span><input type="checkbox" class="sw" data-k="awake"></label>
+    <label class="set"><span>Vibrations</span><input type="checkbox" class="sw" data-k="vibe"></label>
+  </div>
+  <div id="keys" class="sheet" hidden>
+    <div class="mods"><button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Maj</button><button data-mod="win">Win</button></div>
+    <div class="grid">
+      <button data-k="esc">Échap</button><button data-k="tab">Tab</button><button data-k="enter">Entrée</button><button data-k="back">⌫</button>
+      <button data-k="up">↑</button><button data-k="down">↓</button><button data-k="left">←</button><button data-k="right">→</button>
+      <button data-k="win">Démarrer</button><button data-combo="alt+tab">Alt+Tab</button><button data-combo="ctrl+c">Copier</button><button data-combo="ctrl+v">Coller</button>
+      <button data-combo="ctrl+z">Annuler</button><button data-combo="win+d">Bureau</button><button data-combo="ctrl+shift+esc">Gestion. tâches</button><button data-k="del">Suppr</button>
+      <button data-k="voldown">🔉</button><button data-k="volup">🔊</button><button data-k="mute">🔈✕</button><button data-k="play">⏯</button>
+      <button data-k="f5">F5</button><button data-k="f11">F11</button><button data-combo="alt+f4" data-confirm="Fermer la fenêtre active du PC ?">Alt+F4</button><button data-k="prtsc">Impr</button>
+    </div>
+  </div>
+  <textarea id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Clavier"></textarea>
+</div>
+<script src="lzsig.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,335 @@
+// Lazuli mobile — appli du téléphone : connexion par code depuis n'importe où (relais public, voir lzsig.js) ou sur le Wi-Fi
+// de la maison (page servie par le PC, appairage par QR code), image du PC en WebRTC, souris et clavier au doigt.
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const LS = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
+const api = async (p, b = {}) => { const r = await fetch('/api/' + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: LS.get('lz-token'), ...b }) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || ('Erreur ' + r.status)), { code: r.status }); return j; };
+const msg = (html, retry) => { const m = $('#msg'); m.hidden = false; m.innerHTML = html + (retry ? '<button class="btn big" id="retry">Réessayer</button>' : ''); if (retry) $('#retry').onclick = boot; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Appareil modeste (ex. tablette d'entrée de gamme) : on part sur une image plus légère, que le décodeur suit sans retard.
+const WEAK = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
+const SHORT = Math.round(Math.min(screen.width, screen.height) * (devicePixelRatio || 1)); // hauteur réelle de l'écran en paysage
+const DEF = { screen: '', quality: 'auto', fps: WEAK ? '30' : '60', mode: 'pad', prio: WEAK ? 'smooth' : 'sharp', sens: '1', invert: '0', autohide: '1', stats: '1', awake: '1', vibe: '1' };
+const prefs = {}; for (const k in DEF) prefs[k] = LS.get('lz-' + k) ?? DEF[k];
+if (!['auto', 'eco', 'std', 'hd', 'max'].includes(prefs.quality)) prefs.quality = 'auto'; // anciennes valeurs
+const on = k => prefs[k] === '1';
+const LAN = location.protocol === 'http:'; // page servie par le PC lui-même (Wi-Fi de la maison)
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+let NET = null; // session ouverte par code (internet) : { code }
+let hello = null, pc = null, ch = null, mode = prefs.mode, mods = new Set(), statsT = null, wake = null;
+
+// ---------- Accueil / appairage ----------
+async function boot() {
+  $('#msg').hidden = true; $('#ready').hidden = true; $('#pairing').hidden = true;
+  drawNet();
+  if (!LAN) return;
+  const code = (location.hash.match(/[#&]p=([\w-]+)/) || [])[1];
+  if (code) {
+    history.replaceState(null, '', '/');
+    $('#pairing').hidden = false;
+    $('#devname').value = LS.get('lz-name') || (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? 'Téléphone Android' : 'Tablette Android') : /iPhone/i.test(navigator.userAgent) ? 'iPhone' : /iPad/i.test(navigator.userAgent) ? 'iPad' : 'Mon téléphone');
+    $('#pairgo').onclick = async () => {
+      $('#pairgo').disabled = true;
+      try { const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: $('#devname').value }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); LS.set('lz-token', j.token); LS.set('lz-name', $('#devname').value); boot(); }
+      catch (e) { $('#pairing').hidden = true; msg(`<h2>Appairage impossible</h2><p class="muted">${esc(e.message)}</p>`); }
+    };
+    return;
+  }
+  if (!LS.get('lz-token')) return msg('<h2>Sur le Wi-Fi de la maison</h2><p class="muted">Sur le PC, ouvre <b>Lazuli › Réglages › Mobile</b>, active le contrôle à distance puis scanne le QR code avec l\'appareil photo du téléphone.</p>');
+  try { hello = await api('hello'); }
+  catch (e) { if (e.code === 401) LS.set('lz-token', null); return msg(`<h2>PC injoignable</h2><p class="muted">${esc(e.message === 'Failed to fetch' ? 'Vérifie que le téléphone est sur le même Wi-Fi que le PC et que Lazuli est ouvert.' : e.message)}</p>`, true); }
+  $('#pc').textContent = hello.pc;
+  if (LS.get('lz-quality') === null && hello.quality) prefs.quality = hello.quality; // qualité par défaut choisie sur le PC
+  $('#screen').innerHTML = hello.screens.map(s => `<option value="${esc(s.id)}">${esc(s.name)} — ${s.w}×${s.h}</option>`).join('');
+  if (hello.screens.some(s => s.id === prefs.screen)) $('#screen').value = prefs.screen; else prefs.screen = $('#screen').value;
+  $('#mode').value = prefs.mode; syncSettings();
+  $('#ready').hidden = false;
+  if (hello.busy) msg('<p class="muted">Un autre appareil contrôle déjà le PC : te connecter lui retirera la main.</p>');
+}
+$('#screen').onchange = e => { prefs.screen = e.target.value; LS.set('lz-screen', prefs.screen); };
+$('#mode').onchange = e => { prefs.mode = e.target.value; LS.set('lz-mode', prefs.mode); mode = prefs.mode; };
+
+// ---------- Réglages (accueil + panneau en session, appliqués tout de suite) ----------
+function syncSettings() {
+  for (const el of $$('[data-k]')) { const k = el.dataset.k; if (!(k in prefs)) continue; if (el.type === 'checkbox') el.checked = on(k); else el.value = prefs[k]; }
+  $('#stats').hidden = !on('stats');
+}
+for (const el of $$('[data-k]')) {
+  if (el.closest('#keys')) continue;
+  el.addEventListener(el.type === 'range' ? 'input' : 'change', () => {
+    const k = el.dataset.k; if (!(k in prefs)) return;
+    prefs[k] = el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value; LS.set('lz-' + k, prefs[k]); syncSettings();
+    if (['quality', 'fps', 'prio'].includes(k)) { ad.h = baseH(); ad.f = +prefs.fps; ad.bad = ad.good = 0; sendCfg(); }
+    if (k === 'awake') keepAwake();
+    if (k === 'autohide') armHide();
+  });
+}
+const baseH = () => Math.min(WEAK ? 720 : 1080, Math.max(480, SHORT || 1080)); // « Auto » : jamais plus grand que l'écran de l'appareil
+const ad = { h: baseH(), f: +prefs.fps, bad: 0, good: 0 }; // réglage automatique en cours
+const sendCfg = () => tx(['cfg', { quality: prefs.quality, fps: prefs.quality === 'auto' ? ad.f : +prefs.fps, h: ad.h, prio: prefs.prio }]);
+async function keepAwake() {
+  try { if (on('awake') && pc && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if ((!on('awake') || !pc) && wake) { await wake.release(); wake = null; } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+const buzz = ms => { if (on('vibe')) navigator.vibrate?.(ms); };
+
+// ---------- Connexion WebRTC ----------
+$('#go').onclick = connect;
+// Prépare la connexion WebRTC et l'offre (commun au Wi-Fi et à internet)
+async function makeOffer(ice) {
+    ad.h = baseH(); ad.f = +prefs.fps; ad.bad = ad.good = ad.n = 0;
+    pc = new RTCPeerConnection({ iceServers: ice });
+    pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
+    ch = pc.createDataChannel('in', { ordered: true });
+    const v = $('#v'), ms = new MediaStream();
+    pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {} };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState)) leave('La connexion a été perdue.'); };
+    const off = await pc.createOffer();
+    // départ net tout de suite (sinon WebRTC commence très bas et l'image reste floue quelques secondes)
+    const h = prefs.quality === 'auto' ? ad.h : { eco: 720, std: 1080, hd: 1440, max: 2160 }[prefs.quality];
+    const start = h <= 720 ? 4000 : h <= 1080 ? 8000 : h <= 1440 ? 14000 : 25000; // kb/s
+    off.sdp = off.sdp.replace(/^(a=fmtp:\d+ [^\r\n]*)/gm, (l) => /apt=|minptime|useinbandfec/.test(l) ? l : `${l};x-google-start-bitrate=${start};x-google-min-bitrate=${Math.round(start / 2)}`);
+    await pc.setLocalDescription(off);
+    await new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, ice.length ? 4000 : 2500); });
+    return pc.localDescription.sdp;
+}
+async function connect() {
+  $('#go').disabled = true; $('#go').textContent = 'Connexion…';
+  try {
+    await makeOffer([]); NET = null;
+    const a = await api('connect', { sdp: pc.localDescription.sdp, screen: prefs.screen, quality: prefs.quality, fps: prefs.quality === 'auto' ? ad.f : +prefs.fps, h: ad.h, prio: prefs.prio });
+    await pc.setRemoteDescription({ type: 'answer', sdp: a.sdp });
+    enterSession();
+  } catch (e) { cleanup(); msg(`<h2>Connexion impossible</h2><p class="muted">${esc(e.message)}</p>`, true); }
+  $('#go').disabled = false; $('#go').textContent = 'Se connecter';
+}
+function enterSession() {
+  $('#home').hidden = true; $('#sess').hidden = false; setMode(mode); syncSettings(); dock(true);
+  try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch {}
+  statsT = setInterval(stats, 1000); keepAwake();
+}
+function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; last = {}; keepAwake(); }
+async function leave(why) {
+  if (NET) { tx(['bye']); await new Promise(r => setTimeout(r, 200)); } else api('bye').catch(() => {});
+  cleanup(); NET = null;
+  $('#sess').hidden = true; $('#home').hidden = false; $('#keys').hidden = true; $('#setsheet').hidden = true;
+  try { document.exitFullscreen?.(); } catch {}
+  boot().then(() => why && msg(`<p class="muted">${esc(why)}</p>`));
+}
+const tx = m => { if (ch && ch.readyState === 'open') ch.send(JSON.stringify(m)); };
+
+// ---------- Mesures + réglage automatique (« Auto ») ----------
+// Si l'appareil n'arrive plus à suivre (images en retard, perdues, décodage trop long), on baisse la taille d'image puis les i/s ; quand tout va bien longtemps, on remonte d'un cran.
+const LADDER = [1080, 900, 720, 540];
+let last = {};
+async function stats() {
+  if (!pc) return; let fps = 0, rtt = 0, kbps = 0, dec = 0, drop = 0, jb = 0, fh = 0;
+  (await pc.getStats()).forEach(r => {
+    if (r.type === 'inbound-rtp' && r.kind === 'video') {
+      fps = r.framesPerSecond || 0; fh = r.frameHeight || 0;
+      if (last.t) {
+        kbps = (r.bytesReceived - last.b) * 8 / ((r.timestamp - last.t) || 1);
+        const nf = (r.framesDecoded - last.fd) || 0; if (nf > 0) dec = (r.totalDecodeTime - last.td) * 1000 / nf;
+        drop = (r.framesDropped || 0) - (last.dr || 0);
+        const ne = (r.jitterBufferEmittedCount - last.je) || 0; if (ne > 0) jb = (r.jitterBufferDelay - last.jd) * 1000 / ne;
+      }
+      last = { t: r.timestamp, b: r.bytesReceived, fd: r.framesDecoded, td: r.totalDecodeTime || 0, dr: r.framesDropped || 0, je: r.jitterBufferEmittedCount || 0, jd: r.jitterBufferDelay || 0 };
+    }
+    if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime * 1000;
+  });
+  if (prefs.quality === 'auto' && last.t) {
+    const slow = (ad.n = (ad.n || 0) + 1) > 6 && (dec > 900 / ad.f || drop > 4 || jb > 150); // pas le nombre d'i/s : un écran immobile en envoie peu, ce n'est pas un ralentissement
+    if (slow) { ad.bad++; ad.good = 0; } else { ad.good++; ad.bad = Math.max(0, ad.bad - 1); }
+    const i = LADDER.findIndex(x => x <= ad.h);
+    if (ad.bad >= 4) { // trop lourd pour l'appareil ou le Wi-Fi : on allège
+      if (i >= 0 && i < LADDER.length - 1 && LADDER[i + 1] >= 540) ad.h = LADDER[i + 1]; else if (ad.f > 30) ad.f = ad.f > 45 ? 45 : 30;
+      ad.bad = 0; sendCfg();
+    } else if (ad.good >= 20) { // stable depuis 20 s : on remonte d'un cran
+      if (ad.f < +prefs.fps) ad.f = Math.min(+prefs.fps, ad.f + 15); else if (i > 0 && LADDER[i - 1] <= baseH()) ad.h = LADDER[i - 1];
+      ad.good = 0; sendCfg();
+    }
+  }
+  const lag = Math.round(rtt / 2 + jb + dec + 8); // retard estimé : réseau + attente + décodage + capture
+  if (on('stats')) $('#stats').textContent = `${prefs.quality === 'auto' ? 'Auto · ' : ''}${fh ? fh + 'p · ' : ''}${Math.round(fps)} i/s · retard ~${lag} ms (Wi-Fi ${Math.round(rtt)} · attente ${Math.round(jb)} · décodage ${Math.round(dec)})${drop > 0 ? ' · ' + drop + ' perdues' : ''}`;
+}
+
+// ---------- Gestes ----------
+// Pavé tactile : 1 doigt = bouger, tape = clic, tape-puis-glisse = maintenir, 2 doigts tape = clic droit, 2 doigts glisse = molette, appui long = clic droit.
+// Toucher direct : le curseur va là où tu touches, tape = clic, glisse = maintenir, 2 doigts = molette.
+const area = $('#touch'); let T = null, rel = { x: 0, y: 0 }, abs = null, raf = 0, wheel = 0, lastTap = 0, holdT = null;
+const vidRect = () => { const v = $('#v'), W = v.clientWidth, Hh = v.clientHeight, vw = v.videoWidth || 16, vh = v.videoHeight || 9, s = Math.min(W / vw, Hh / vh); const w = vw * s, h = vh * s; return { x: (W - w) / 2, y: (Hh - h) / 2, w, h, scale: vw / w }; };
+let VR = null; const vr = () => VR || (VR = vidRect()); // mis en cache : recalculé seulement quand la taille change
+addEventListener('resize', () => { VR = null; }); $('#v').addEventListener('resize', () => { VR = null; });
+const norm = t => { const r = vr(); return [(t.clientX - r.x) / r.w, (t.clientY - r.y) / r.h]; };
+const flush = () => { raf = 0; if (abs) { tx(['a', abs[0], abs[1]]); abs = null; } if (rel.x || rel.y) { tx(['r', rel.x, rel.y]); rel = { x: 0, y: 0 }; } if (Math.abs(wheel) >= 1) { const w = Math.trunc(wheel); tx(['w', w]); wheel -= w; } };
+const queue = () => { if (!raf) raf = requestAnimationFrame(flush); };
+const click = (b = 'l') => { tx(['d', b]); tx(['u', b]); };
+area.addEventListener('touchstart', e => {
+  e.preventDefault(); armHide(); const n = e.touches.length, t = e.touches[0];
+  if (!T) T = { n, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: performance.now(), moved: false, drag: false, max: n };
+  T.max = Math.max(T.max, n); T.n = n;
+  if (n === 2) { T.y = (e.touches[0].clientY + e.touches[1].clientY) / 2; T.x = (e.touches[0].clientX + e.touches[1].clientX) / 2; clearTimeout(holdT); return; }
+  if (mode === 'touch') { const [x, y] = norm(t); tx(['a', x, y]); }
+  if (mode === 'pad' && performance.now() - lastTap < 280) { T.drag = true; tx(['d', 'l']); }
+  clearTimeout(holdT); holdT = setTimeout(() => { if (T && !T.moved && T.max === 1 && !T.drag) { click('r'); buzz(15); T.done = true; } }, 550);
+}, { passive: false });
+area.addEventListener('touchmove', e => {
+  e.preventDefault(); if (!T) return; const t = e.touches[0];
+  if (e.touches.length >= 2) {
+    const y = (e.touches[0].clientY + e.touches[1].clientY) / 2, x = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    wheel += (T.y - y) * 4 * (on('invert') ? -1 : 1); T.y = y; T.x = x; T.moved = true; queue(); return;
+  }
+  const dx = t.clientX - T.x, dy = t.clientY - T.y; T.x = t.clientX; T.y = t.clientY;
+  if (Math.hypot(t.clientX - T.x0, t.clientY - T.y0) > 8) { T.moved = true; clearTimeout(holdT); }
+  if (mode === 'touch') {
+    if (T.moved && !T.drag) { T.drag = true; tx(['d', 'l']); }
+    abs = norm(t); queue(); // une seule position envoyée par image affichée
+  } else {
+    const sp = Math.hypot(dx, dy), acc = 1.1 + Math.min(2.2, sp / 9), k = vr().scale * acc * (+prefs.sens || 1); // accélération douce
+    rel.x += Math.round(dx * k); rel.y += Math.round(dy * k); queue();
+  }
+}, { passive: false });
+area.addEventListener('touchend', e => {
+  e.preventDefault(); if (!T || e.touches.length) return; clearTimeout(holdT); flush();
+  const quick = performance.now() - T.t0 < 250 && !T.moved;
+  if (T.drag) tx(['u', 'l']);
+  else if (!T.done && quick && T.max >= 2) click('r');
+  else if (!T.done && quick) { click('l'); lastTap = performance.now(); }
+  if (!quick || T.drag) lastTap = 0;
+  T = null;
+}, { passive: false });
+area.addEventListener('touchcancel', () => { if (T?.drag) tx(['u', 'l']); T = null; clearTimeout(holdT); });
+// Souris ou stylet branché sur le téléphone (tablette) : direct
+area.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { abs = norm(e); queue(); } });
+area.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { flush(); tx(['d', e.button === 2 ? 'r' : e.button === 1 ? 'm' : 'l']); } });
+area.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') { flush(); tx(['u', e.button === 2 ? 'r' : e.button === 1 ? 'm' : 'l']); } });
+area.addEventListener('wheel', e => { e.preventDefault(); tx(['w', Math.round(-e.deltaY) * (on('invert') ? -1 : 1)]); }, { passive: false });
+area.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- Menu du bas rétractable ----------
+// Toucher la languette = ouvrir/fermer ; glisser vers le bas = cacher, vers le haut = montrer. Se cache tout seul après 4 s sans y toucher (réglable).
+let hideT = null;
+const sheetsOpen = () => !$('#keys').hidden || !$('#setsheet').hidden;
+function dock(open) {
+  $('#dock').classList.toggle('open', open);
+  if (!open) { $('#keys').hidden = true; $('#setsheet').hidden = true; $$('#bar [data-a="keys"], #bar [data-a="set"]').forEach(b => b.classList.remove('on')); }
+  armHide();
+}
+function armHide() { clearTimeout(hideT); if (on('autohide') && $('#dock').classList.contains('open')) hideT = setTimeout(() => { if (!sheetsOpen() && document.activeElement !== $('#kb')) dock(false); else armHide(); }, 4000); }
+$('#tab').onclick = () => dock(!$('#dock').classList.contains('open'));
+{ let y0 = null; const d = $('#dock');
+  d.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; armHide(); }, { passive: true });
+  d.addEventListener('touchend', e => { if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if (dy > 30) dock(false); else if (dy < -30) dock(true); }, { passive: true });
+  // depuis le bord bas de l'écran : glisser vers le haut fait réapparaître le menu
+  area.addEventListener('touchstart', e => { const t = e.touches[0]; if (!d.classList.contains('open') && t.clientY > innerHeight - 28) { y0 = t.clientY; } }, { passive: true });
+  area.addEventListener('touchend', e => { if (y0 != null && !d.classList.contains('open') && e.changedTouches[0].clientY - y0 < -30) dock(true); y0 = null; }, { passive: true });
+}
+
+function setMode(m) { mode = m; prefs.mode = m; LS.set('lz-mode', m); const b = $('#modeb'); b.innerHTML = (m === 'pad' ? '🖱<small>Pavé</small>' : '👆<small>Direct</small>'); }
+$('#bar').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return; armHide();
+  switch (b.dataset.a) {
+    case 'kbd': { const k = $('#kb'); k.value = ''; k.focus(); break; }
+    case 'keys': $('#setsheet').hidden = true; $('#bar [data-a="set"]').classList.remove('on'); $('#keys').hidden = !$('#keys').hidden; b.classList.toggle('on', !$('#keys').hidden); break;
+    case 'set': $('#keys').hidden = true; $('#bar [data-a="keys"]').classList.remove('on'); syncSettings(); $('#setsheet').hidden = !$('#setsheet').hidden; b.classList.toggle('on', !$('#setsheet').hidden); break;
+    case 'mode': setMode(mode === 'pad' ? 'touch' : 'pad'); break;
+    case 'snd': { const v = $('#v'); v.muted = !v.muted; v.play().catch(() => {}); b.innerHTML = v.muted ? '🔇<small>Son</small>' : '🔊<small>Son</small>'; b.classList.toggle('on', !v.muted); break; }
+    case 'scr': { if (!hello || hello.screens.length < 2) break; const i = hello.screens.findIndex(s => s.id === prefs.screen); const s = hello.screens[(i + 1) % hello.screens.length]; prefs.screen = s.id; LS.set('lz-screen', s.id); if (NET) tx(['scr', s.id]); else api('screen', { id: s.id }).catch(() => {}); break; }
+    case 'full': document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); break;
+    case 'quit': leave(); break;
+  }
+};
+$('#setsheet').addEventListener('touchstart', armHide, { passive: true });
+$('#keys').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; armHide();
+  if (b.dataset.mod) { const m = b.dataset.mod; mods.has(m) ? mods.delete(m) : mods.add(m); b.classList.toggle('on', mods.has(m)); return; }
+  if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+  if (b.dataset.combo) { const p = b.dataset.combo.split('+'); tx(['k', p.pop(), p]); return; }
+  if (b.dataset.k) key(b.dataset.k);
+};
+function key(k) { tx(['k', k, [...mods]]); if (mods.size) { mods.clear(); $$('[data-mod]').forEach(x => x.classList.remove('on')); } }
+
+// ---------- Clavier du téléphone ----------
+const kb = $('#kb');
+kb.addEventListener('beforeinput', e => {
+  const t = e.inputType;
+  if (t === 'deleteContentBackward') { e.preventDefault(); key('back'); }
+  else if (t === 'insertLineBreak' || t === 'insertParagraph') { e.preventDefault(); key('enter'); }
+});
+kb.addEventListener('input', () => {
+  const s = kb.value; kb.value = ''; if (!s) return;
+  if (mods.size && s.length === 1) return key(s.toLowerCase()); // Ctrl + lettre…
+  tx(['t', s]);
+});
+kb.addEventListener('keydown', e => { const m = { Escape: 'esc', Tab: 'tab', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Delete: 'del' }[e.key]; if (m) { e.preventDefault(); key(m); } });
+
+window.addEventListener('pagehide', () => { if (pc && NET) tx(['bye']); else if (pc) navigator.sendBeacon?.('/api/bye', new Blob([JSON.stringify({ token: LS.get('lz-token') })], { type: 'application/json' })); });
+// ---------- Connexion par code, depuis n'importe où ----------
+const NOTFOUND = 'PC introuvable : vérifie le code, que Lazuli est ouvert sur le PC et que « Accès depuis internet » y est activé.';
+const fmt = c => String(c).replace(/(\d{3})(?=\d)/g, '$1 ');
+const pcs = () => { try { const l = JSON.parse(LS.get('lz-pcs') || '[]'); return Array.isArray(l) ? l.filter(p => p && /^\d{9}$/.test(p.code)) : []; } catch { return []; } };
+const savePc = p => { const l = pcs().filter(x => x.code !== p.code); l.unshift(p); LS.set('lz-pcs', JSON.stringify(l.slice(0, 12))); };
+const devId = () => { let d = LS.get('lz-dev'); if (!d) { d = LZ.hex(12); LS.set('lz-dev', d); } return d; };
+const devName = () => LS.get('lz-name') || (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? 'Téléphone Android' : 'Tablette Android') : /iPhone/i.test(navigator.userAgent) ? 'iPhone' : /iPad/i.test(navigator.userAgent) ? 'iPad' : 'Mon téléphone');
+function drawNet() {
+  $('#netc').hidden = false;
+  if (!(window.LZ && globalThis.crypto?.subtle && window.WebSocket)) { $('#netf').hidden = true; $('#nhint').innerHTML = 'Pour te connecter depuis n\'importe où, ouvre l\'appli <b>Lazuli</b> installée (le lien est dans Lazuli › Réglages › Mobile, sur le PC).'; }
+  const l = pcs(); $('#recent').hidden = !l.length;
+  $('#rlist').innerHTML = l.map((p, i) => `<div class="rec"><button class="rgo" data-i="${i}"><b>💻 ${esc(p.name || 'PC')}</b><span class="muted small">${fmt(p.code)}${p.k ? ' · mot de passe enregistré' : ''}</span></button><button class="rdel" data-del="${i}" aria-label="Oublier ce PC">✕</button></div>`).join('');
+}
+$('#ncode').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 9); e.target.value = fmt(d); if (d.length === 9 && document.activeElement === e.target) $('#npw').focus(); });
+$('#netf').addEventListener('submit', e => {
+  e.preventDefault(); const code = $('#ncode').value.replace(/\D/g, ''), pw = $('#npw').value;
+  if (code.length !== 9) return msg('<p class="muted">Le code du PC fait 9 chiffres.</p>');
+  const p = pcs().find(x => x.code === code);
+  if (!pw && !p?.k) return msg('<p class="muted">Tape le mot de passe du PC.</p>');
+  netConnect(code, pw || null);
+});
+$('#rlist').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const l = pcs();
+  if (b.dataset.del != null) { const p = l[+b.dataset.del]; if (p && confirm(`Oublier « ${p.name || fmt(p.code)} » sur ce téléphone ?`)) { LS.set('lz-pcs', JSON.stringify(l.filter(x => x !== p))); drawNet(); } return; }
+  const p = l[+b.dataset.i]; if (!p) return;
+  $('#ncode').value = fmt(p.code); $('#npw').value = '';
+  if (p.k) netConnect(p.code, null); else $('#npw').focus();
+});
+async function netConnect(code, pw) {
+  const btn = $('#ngo'), st = t => { btn.textContent = t; };
+  if (btn.disabled) return; btn.disabled = true; $('#msg').hidden = true;
+  const rec = pcs().find(p => p.code === code) || { code }, dst = 'lazuli-' + code;
+  const s = new LZ.Sig('lzp' + LZ.hex(10)), box = [];
+  let nudge = null; s.onmsg = (src, d) => { if (src === dst && d && typeof d === 'object') { box.push(d); nudge?.(); } };
+  s.onexpire = src => { if (src === dst) { box.push({ lz: 'gone' }); nudge?.(); } };
+  const get = (ms, why) => new Promise((ok, ko) => { const t = setTimeout(() => { nudge = null; ko(new Error(why)); }, ms); nudge = () => { if (box.length) { clearTimeout(t); nudge = null; ok(box.shift()); } }; nudge(); });
+  try {
+    st('Connexion au relais…'); await s.open();
+    st('Recherche du PC…'); s.send(dst, { lz: 'hello', v: 1 });
+    let m = await get(12000, NOTFOUND);
+    if (m.lz === 'gone') throw new Error(NOTFOUND);
+    if (m.lz === 'err') throw new Error(m.msg || 'Refusé par le PC.');
+    if (m.lz !== 'chal' || typeof m.nonce !== 'string' || typeof m.salt !== 'string') throw new Error('Réponse inattendue du PC.');
+    const nonce = m.nonce;
+    st('Vérification…');
+    const k = pw ? await LZ.derive(pw, m.salt, Math.min(1e6, Math.max(1e5, +m.iter || 0))) : rec.k;
+    const sdp = await makeOffer(STUN);
+    s.send(dst, { lz: 'offer', box: await LZ.seal(k, JSON.stringify({ sdp, dev: devId(), name: devName(), trust: rec.trust ? await LZ.hmac(rec.trust, 'lzt|' + nonce) : null,
+      screen: rec.screen || '', quality: prefs.quality, fps: prefs.quality === 'auto' ? ad.f : +prefs.fps, h: ad.h, prio: prefs.prio }), 'lz1|' + nonce) });
+    for (;;) { m = await get(75000, 'Le PC ne répond plus.'); if (m.lz !== 'wait') break; st('En attente d\'acceptation sur le PC…'); }
+    if (m.lz === 'err') { if (m.badpw && rec.k) { delete rec.k; savePc(rec); } throw new Error(m.msg || 'Refusé par le PC.'); }
+    if (m.lz !== 'answer') throw new Error(m.lz === 'gone' ? 'Le PC s\'est déconnecté du relais.' : 'Réponse inattendue du PC.');
+    let a = null; try { a = JSON.parse(await LZ.open(k, m.box, 'lz1pc|' + nonce + '|' + LZ.fp(sdp))); } catch {}
+    if (!a || typeof a.sdp !== 'string' || !LZ.fp(a.sdp)) throw new Error('Le PC n\'a pas prouvé qu\'il connaît le mot de passe : connexion annulée par sécurité.');
+    await pc.setRemoteDescription({ type: 'answer', sdp: a.sdp });
+    NET = { code }; hello = { pc: clip(a.pc), screens: Array.isArray(a.screens) ? a.screens : [] }; prefs.screen = String(a.screen || '');
+    Object.assign(rec, { name: clip(a.pc) || rec.name, last: Date.now(), screen: prefs.screen }); if (a.trust) rec.trust = a.trust;
+    if ($('#nsave').checked) rec.k = k; else delete rec.k;
+    savePc(rec); $('#npw').value = ''; $('#pc').textContent = hello.pc;
+    enterSession();
+  } catch (e) { cleanup(); msg(`<h2>Connexion impossible</h2><p class="muted">${esc(e.message === 'Failed to fetch' ? 'Pas d\'internet sur le téléphone ?' : e.message)}</p>`); }
+  finally { s.close('fin'); btn.disabled = false; st('Se connecter'); drawNet(); }
+}
+const clip = v => String(v || '').slice(0, 60);
+
+boot();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
