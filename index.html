@@ -2,7 +2,7 @@
 <html lang="fr"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0d0f14">
+<meta name="theme-color" content="#070a1a">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src * blob:; connect-src 'self' wss://0.peerjs.com">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -42,6 +42,7 @@
 </main>
 
 <!-- Session -->
+<div id="app" class="lzapp" hidden></div>
 <div id="sess" hidden>
   <video id="v" autoplay playsinline muted></video>
   <div id="touch"></div>
@@ -72,7 +73,6 @@
     <label class="set"><span>Garder l'écran allumé</span><input type="checkbox" class="sw" data-k="awake"></label>
     <label class="set"><span>Vibrations</span><input type="checkbox" class="sw" data-k="vibe"></label>
   </div>
-  <div id="lzsheet" class="sheet lzsheet" hidden></div>
   <div id="keys" class="sheet" hidden>
     <div class="mods"><button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Maj</button><button data-mod="win">Win</button></div>
     <div class="grid">

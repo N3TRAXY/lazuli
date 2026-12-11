@@ -83,10 +83,11 @@ async function makeOffer(ice) {
     pc = new RTCPeerConnection({ iceServers: ice });
     pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
     ch = pc.createDataChannel('in', { ordered: true });
+    ch.onopen = () => window.lzApp?.sync(); // image envoyée seulement sur l'onglet Écran
     ch.onmessage = e => { try { window.onPcMsg?.(JSON.parse(e.data)); } catch {} }; // réponses du PC (panneau « Lazuli »)
     const v = $('#v'), ms = new MediaStream();
     pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {} };
-    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState) && !$('#sess').hidden) leave('La connexion a été perdue.'); }; // avant la session : géré par la connexion elle-même
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState) && (!$('#sess').hidden || !$('#app').hidden)) leave('La connexion a été perdue.'); }; // avant la session : géré par la connexion elle-même
     const off = await pc.createOffer();
     // départ net tout de suite (sinon WebRTC commence très bas et l'image reste floue quelques secondes)
     const h = prefs.quality === 'auto' ? ad.h : { eco: 720, std: 1080, hd: 1440, max: 2160 }[prefs.quality];
@@ -107,15 +108,14 @@ async function connect() {
   $('#go').disabled = false; $('#go').textContent = 'Se connecter';
 }
 function enterSession() {
-  $('#home').hidden = true; $('#sess').hidden = false; setMode(mode); syncSettings(); dock(true);
-  try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch {}
   statsT = setInterval(stats, 1000); keepAwake();
+  window.lzApp.open(); // on arrive sur l'appli Lazuli ; l'écran du PC est un onglet
 }
 function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; last = {}; keepAwake(); }
 async function leave(why) {
   if (NET) { tx(['bye']); await new Promise(r => setTimeout(r, 200)); } else api('bye').catch(() => {});
   cleanup(); NET = null;
-  $('#sess').hidden = true; $('#home').hidden = false; for (const s of SHEETS) $(s).hidden = true;
+  window.lzApp?.close(); $('#sess').hidden = true; $('#home').hidden = false; for (const s of SHEETS) $(s).hidden = true;
   try { document.exitFullscreen?.(); } catch {}
   boot().then(() => why && msg(`<p class="muted">${esc(why)}</p>`));
 }
@@ -126,7 +126,7 @@ const tx = m => { if (ch && ch.readyState === 'open') ch.send(JSON.stringify(m))
 const LADDER = [1080, 900, 720, 540];
 let last = {};
 async function stats() {
-  if (!pc) return; let fps = 0, rtt = 0, kbps = 0, dec = 0, drop = 0, jb = 0, fh = 0;
+  if (!pc || $('#sess').hidden) return; let fps = 0, rtt = 0, kbps = 0, dec = 0, drop = 0, jb = 0, fh = 0;
   (await pc.getStats()).forEach(r => {
     if (r.type === 'inbound-rtp' && r.kind === 'video') {
       fps = r.framesPerSecond || 0; fh = r.frameHeight || 0;
@@ -214,17 +214,16 @@ area.addEventListener('contextmenu', e => e.preventDefault());
 // ---------- Menu du bas rétractable ----------
 // Toucher la languette = ouvrir/fermer ; glisser vers le bas = cacher, vers le haut = montrer. Se cache tout seul après 4 s sans y toucher (réglable).
 let hideT = null;
-const SHEETS = ['#keys', '#setsheet', '#lzsheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set', '#lzsheet': 'lz' };
+const SHEETS = ['#keys', '#setsheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set' };
 const sheetsOpen = () => SHEETS.some(s => !$(s).hidden);
 function openSheet(id) { // un seul panneau ouvert à la fois
   const show = $(id).hidden;
   for (const s of SHEETS) { $(s).hidden = !(show && s === id); $(`#bar [data-a="${SBTN[s]}"]`)?.classList.toggle('on', show && s === id); }
   if (show && id === '#setsheet') syncSettings();
-  if (id === '#lzsheet') window.lzPanel?.(show);
 }
 function dock(open) {
   $('#dock').classList.toggle('open', open);
-  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz'].includes(b.dataset.a)) b.classList.remove('on'); }); window.lzPanel?.(false); }
+  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz'].includes(b.dataset.a)) b.classList.remove('on'); }); }
   armHide();
 }
 function armHide() { clearTimeout(hideT); if (on('autohide') && $('#dock').classList.contains('open')) hideT = setTimeout(() => { if (!sheetsOpen() && document.activeElement !== $('#kb')) dock(false); else armHide(); }, 4000); }
@@ -243,7 +242,7 @@ $('#bar').onclick = async e => {
   switch (b.dataset.a) {
     case 'kbd': { const k = $('#kb'); k.value = ''; k.focus(); break; }
     case 'keys': openSheet('#keys'); break;
-    case 'lz': openSheet('#lzsheet'); break;
+    case 'lz': window.lzApp.home(); break;
     case 'set': openSheet('#setsheet'); break;
     case 'mode': setMode(mode === 'pad' ? 'touch' : 'pad'); break;
     case 'snd': { const v = $('#v'); v.muted = !v.muted; v.play().catch(() => {}); b.innerHTML = v.muted ? '🔇<small>Son</small>' : '🔊<small>Son</small>'; b.classList.toggle('on', !v.muted); break; }
