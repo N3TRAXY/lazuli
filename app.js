@@ -37,7 +37,7 @@ async function boot() {
     };
     return;
   }
-  if (!LS.get('lz-token')) return msg('<h2>Sur le Wi-Fi de la maison</h2><p class="muted">Sur le PC, ouvre <b>Lazuli › Réglages › Mobile</b>, active le contrôle à distance puis scanne le QR code avec l\'appareil photo du téléphone.</p>');
+  if (!LS.get('lz-token')) return msg('<h2>Sur le Wi-Fi de la maison</h2><p class="muted">Sur le PC, ouvre <b>Lazuli › Connexions</b>, active le contrôle à distance puis scanne le QR code avec l\'appareil photo du téléphone.</p>');
   try { hello = await api('hello'); }
   catch (e) { if (e.code === 401) LS.set('lz-token', null); return msg(`<h2>PC injoignable</h2><p class="muted">${esc(e.message === 'Failed to fetch' ? 'Vérifie que le téléphone est sur le même Wi-Fi que le PC et que Lazuli est ouvert.' : e.message)}</p>`, true); }
   $('#pc').textContent = hello.pc;
@@ -110,6 +110,7 @@ async function connect() {
 }
 function enterSession() {
   statsT = setInterval(stats, 1000); keepAwake();
+  if (pwAfter) { pwAfter = false; setTimeout(() => { dock(true); if ($('#pwsheet').hidden) openSheet('#pwsheet'); }, 300); } // venu par « Mots de passe »
   $('#home').hidden = true; window.lzBridge.screen(); // l'appli du téléphone est indépendante : se connecter = voir et contrôler l'écran du PC, rien d'autre
 }
 function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; chu = null; last = {}; keepAwake(); }
@@ -336,7 +337,7 @@ window.onPcKbd = on1 => {
 window.addEventListener('pagehide', () => { if (pc && NET) tx(['bye']); else if (pc) navigator.sendBeacon?.('/api/bye', new Blob([JSON.stringify({ token: LS.get('lz-token') })], { type: 'application/json' })); });
 // ---------- Connexion par code, depuis n'importe où ----------
 const NOTFOUND = 'PC introuvable : vérifie le code, que Lazuli est ouvert sur le PC et que « Accès depuis internet » y est activé.';
-const NOLINK = 'Le téléphone et le PC n\'ont pas réussi à se joindre (fréquent en 4G/5G ou sur un Wi-Fi public). Sur le PC, dans Lazuli › Réglages › Mobile, ajoute une clé de relais TURN gratuite, puis réessaie. Sur le Wi-Fi de la maison, ça marche sans.';
+const NOLINK = 'Le téléphone et le PC n\'ont pas réussi à se joindre (fréquent en 4G/5G ou sur un Wi-Fi public). Sur le PC, dans Lazuli › Connexions, ajoute une clé de relais TURN gratuite, puis réessaie. Sur le Wi-Fi de la maison, ça marche sans.';
 const fmt = c => String(c).replace(/(\d{3})(?=\d)/g, '$1 ');
 const pcs = () => { try { const l = JSON.parse(LS.get('lz-pcs') || '[]'); return Array.isArray(l) ? l.filter(p => p && /^\d{6}$/.test(p.code)) : []; } catch { return []; } };
 const savePc = p => { const l = pcs().filter(x => x.code !== p.code); l.unshift(p); LS.set('lz-pcs', JSON.stringify(l.slice(0, 12))); };
@@ -346,7 +347,7 @@ const clip = v => String(v || '').slice(0, 60);
 function drawNet() {
   $('#netc').hidden = false;
   if (!(window.LZ && globalThis.crypto?.subtle && window.WebSocket)) { $('#netf').hidden = true; $('#nhint').innerHTML = `Pour te connecter depuis n'importe où, installe l'appli <b>Lazuli</b> : <a href="${APP}" style="color:var(--acc)">${APP.replace('https://', '')}</a>`; }
-  const l = pcs(); $('#recent').hidden = !l.length;
+  const l = pcs(); $('#recent').hidden = !l.length; $('#pwc').hidden = !(l.length && !$('#netf').hidden);
   $('#rlist').innerHTML = l.map((p, i) => `<div class="rec"><button class="rgo" data-i="${i}"><b>💻 ${esc(p.name || 'PC')}</b><span class="muted small">${fmt(p.code)}${p.trust ? ' · appareil de confiance' : ''}</span></button><button class="rdel" data-del="${i}" aria-label="Oublier ce PC">✕</button></div>`).join('');
 }
 $('#ncode').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = fmt(d); LS.set('lz-code', d || null); });
@@ -361,7 +362,8 @@ $('#rlist').addEventListener('click', e => {
   if (b.dataset.del != null) { const p = l[+b.dataset.del]; if (p && confirm(`Oublier « ${p.name || fmt(p.code)} » sur ce téléphone ?`)) { LS.set('lz-pcs', JSON.stringify(l.filter(x => x !== p))); drawNet(); } return; }
   const p = l[+b.dataset.i]; if (p) { $('#ncode').value = fmt(p.code); LS.set('lz-code', p.code); netConnect(p.code); }
 });
-async function netConnect(code) {
+let pwAfter = false; // se connecter puis ouvrir directement les mots de passe
+$('#pwgo').onclick = () => { const code = $('#ncode').value.replace(/\D/g, '') || pcs()[0]?.code; if (!code || code.length !== 6) return msg('<p class="muted">Tape d\'abord le code du PC (6 chiffres).</p>'); pwAfter = true; netConnect(code); };async function netConnect(code) {
   const btn = $('#ngo'), st = t => { btn.textContent = t; };
   if (btn.disabled) return; btn.disabled = true; $('#msg').hidden = true;
   const rec = pcs().find(p => p.code === code) || { code }, dst = 'lazuli2-' + code;
@@ -407,7 +409,7 @@ async function netConnect(code) {
     savePc(rec); $('#pc').textContent = hello.pc;
     enterSession();
   } catch (e) {
-    if (!linked && e.message === NOLINK && k && pc) { // dire au PC pourquoi (diagnostic dans Réglages › Mobile)
+    if (!linked && e.message === NOLINK && k && pc) { // dire au PC pourquoi (diagnostic dans Connexions)
       try { const t = new Set(); (await pc.getStats()).forEach(r => { if (r.type === 'local-candidate') t.add(r.candidateType + (/:/.test(r.address || '') ? '6' : '')); }); s.send(dst, { lz: 'fail', box: await LZ.seal(k, JSON.stringify({ rc: [...t].join(',') || 'aucun' }), 'lz2f|' + ctx) }); await new Promise(r => setTimeout(r, 300)); } catch {}
     }
     if (!linked) { NET = null; cleanup(); msg(`<h2>Connexion impossible</h2><p class="muted">${esc(e.message === 'Failed to fetch' ? 'Pas d\'internet sur le téléphone ?' : e.message)}</p>`); } }

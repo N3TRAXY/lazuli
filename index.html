@@ -23,9 +23,10 @@
       <label class="set col"><span>Code du PC</span><input id="ncode" inputmode="numeric" placeholder="123 456" maxlength="7" autocomplete="off" enterkeyhint="go"></label>
       <button class="btn p big" id="ngo" type="submit">Se connecter</button>
     </form>
-    <p class="muted small" id="nhint">Le code est sur le PC, dans <b>Lazuli › Réglages › Mobile</b> (« Accès depuis internet » doit être activé). La 1re fois, accepte la demande sur le PC.</p>
+    <p class="muted small" id="nhint">Le code est sur le PC, dans <b>Lazuli › Connexions</b> (« Accès depuis internet » doit être activé). La 1re fois, accepte la demande sur le PC.</p>
   </section>
   <section id="recent" class="card" hidden><h2>PC récents</h2><div id="rlist"></div></section>
+  <section id="pwc" class="card" hidden><h2>🔑 Mots de passe</h2><p class="muted small">Les mots de passe du coffre de ton PC : les taper sur le PC ou les copier ici. Le coffre doit être ouvert sur le PC.</p><button class="btn p" id="pwgo" style="width:100%">Ouvrir mes mots de passe</button></section>
   <section id="ready" class="card" hidden>
     <h2>Sur le Wi-Fi de la maison</h2>
     <label class="set"><span>Écran</span><select id="screen"></select></label>
