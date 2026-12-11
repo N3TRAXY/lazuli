@@ -374,21 +374,23 @@ async function netConnect(code) {
 // ---------- Installer l'appli (écran d'accueil) ----------
 const APP = 'https://n3traxy.github.io/lazuli/';
 const STANDALONE = ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(m => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true || document.referrer.startsWith('android-app://') || new URLSearchParams(location.search).has('app');
-if (STANDALONE) LS.set('lz-installed', '1'); // vu une fois en appli installée : plus jamais de proposition
-const NOINST = STANDALONE || LS.get('lz-installed') === '1' || LS.get('lz-noinst') === '1';
+// Bouton « Installer » : toujours visible dans le navigateur (jamais dans l'appli installée).
+// Pas de mémoire « déjà installée » : après une désinstallation, le bouton revient. « ✕ » le cache 7 jours.
+const NOINST = STANDALONE || +(LS.get('lz-noinst') || 0) > Date.now();
 let instEv = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!NOINST) { $('#inst').hidden = false; $('#instb').hidden = false; } });
-addEventListener('appinstalled', () => { $('#inst').hidden = true; LS.set('lz-installed', '1'); });
-$('#instx').onclick = () => { $('#inst').hidden = true; LS.set('lz-noinst', '1'); };
+const HOWTO = /iPhone|iPad/i.test(navigator.userAgent) ? 'Sur iPhone (Safari) : touche <b>Partager</b> (carré avec flèche) puis <b>Sur l\'écran d\'accueil</b>.'
+  : 'Dans Chrome : menu <b>⋮</b> en haut à droite, puis <b>Installer l\'application</b> (ou « Ajouter à l\'écran d\'accueil »).';
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEv = e; if (!NOINST) { $('#inst').hidden = false; $('#insth').textContent = 'Elle s\'ouvrira comme une vraie appli, depuis l\'écran d\'accueil.'; } });
+addEventListener('appinstalled', () => { $('#inst').hidden = true; });
+$('#instx').onclick = () => { $('#inst').hidden = true; LS.set('lz-noinst', String(Date.now() + 7 * 864e5)); };
 $('#instb').onclick = async () => {
   if (LAN) { location.href = APP; return; }
-  if (instEv) { instEv.prompt(); instEv = null; $('#inst').hidden = true; }
+  if (instEv) { instEv.prompt(); const r = await instEv.userChoice.catch(() => null); instEv = null; if (r?.outcome === 'accepted') $('#inst').hidden = true; return; }
+  $('#insth').innerHTML = HOWTO; // le navigateur ne propose pas l'installation directe : on montre comment faire
 };
 if (!NOINST) {
-  if (LAN) { $('#inst').hidden = false; $('#insth').textContent = 'Pour te connecter aussi hors de la maison : ouvre l\'appli Lazuli, puis installe-la.'; $('#instb').textContent = 'Ouvrir'; }
-  else if (/iPhone|iPad/i.test(navigator.userAgent)) { $('#inst').hidden = false; $('#instb').hidden = true; $('#insth').innerHTML = 'Sur iPhone : touche <b>Partager</b> (carré avec flèche) puis <b>Sur l\'écran d\'accueil</b>.'; }
-  else if (/Android/i.test(navigator.userAgent)) setTimeout(() => { if (!instEv && $('#inst').hidden) { $('#inst').hidden = false; $('#instb').hidden = true; $('#insth').innerHTML = 'Dans Chrome : menu <b>⋮</b> puis <b>Installer l\'application</b> (ou « Ajouter à l\'écran d\'accueil »).'; } }, 2500);
+  $('#inst').hidden = false;
+  if (LAN) { $('#insth').textContent = 'Pour te connecter aussi hors de la maison : ouvre l\'appli Lazuli, puis installe-la.'; $('#instb').textContent = 'Ouvrir'; }
 }
-
 boot();
 if ('serviceWorker' in navigator && isSecureContext && !LAN) navigator.serviceWorker.register('sw.js').catch(() => {});
