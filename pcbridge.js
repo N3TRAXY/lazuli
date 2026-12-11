@@ -5,6 +5,10 @@
   const P = parent.lzBridge; if (!P) return;
   document.documentElement.classList.add('lz-mobile');
   window.api = { call: (ch, ...a) => P.call(ch, a), on: (ch, cb) => P.on(ch, cb), getPath: () => '' };
+  // Erreurs et « page prête » remontées à l'appli : jamais d'écran vide sans explication
+  addEventListener('error', e => P.err((e.message || 'erreur') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
+  addEventListener('unhandledrejection', e => P.err('promesse : ' + (e.reason && e.reason.message || e.reason)));
+  const ready = setInterval(() => { if (document.querySelectorAll('#nav button').length && document.querySelector('#main > *')) { clearInterval(ready); P.ready(); } }, 250);
   // Boutons propres au téléphone : écran du PC, menu, déconnexion
   addEventListener('DOMContentLoaded', () => {
     const top = document.querySelector('header.top'); if (!top) return;

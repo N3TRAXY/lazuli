@@ -117,7 +117,7 @@ async function leave(why) {
   if (NET) { tx(['bye']); await new Promise(r => setTimeout(r, 200)); } else api('bye').catch(() => {});
   cleanup(); NET = null;
   window.lzApp?.close(); $('#sess').hidden = true; $('#home').hidden = false; for (const s of SHEETS) $(s).hidden = true;
-  try { document.exitFullscreen?.(); } catch {}
+  try { document.exitFullscreen?.()?.catch?.(() => {}); } catch {}
   boot().then(() => why && msg(`<p class="muted">${esc(why)}</p>`));
 }
 const parts = new Map();
