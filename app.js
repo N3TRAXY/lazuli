@@ -11,7 +11,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // Appareil modeste (ex. tablette d'entrée de gamme) : on part sur une image plus légère, que le décodeur suit sans retard.
 const WEAK = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
 const SHORT = Math.round(Math.min(screen.width, screen.height) * (devicePixelRatio || 1)); // hauteur réelle de l'écran en paysage
-const DEF = { screen: '', quality: 'auto', fps: WEAK ? '30' : '60', mode: 'pad', prio: WEAK ? 'smooth' : 'sharp', sens: '1', invert: '0', autohide: '1', stats: '1', awake: '1', vibe: '1' };
+const DEF = { screen: '', quality: 'auto', fps: WEAK ? '30' : '60', mode: 'pad', prio: WEAK ? 'smooth' : 'sharp', sens: '1', invert: '0', autohide: '1', stats: '1', awake: '1', vibe: '1', autokbd: '1' };
 const prefs = {}; for (const k in DEF) prefs[k] = LS.get('lz-' + k) ?? DEF[k];
 if (!['auto', 'eco', 'std', 'hd', 'max'].includes(prefs.quality)) prefs.quality = 'auto'; // anciennes valeurs
 const on = k => prefs[k] === '1';
@@ -283,6 +283,13 @@ kb.addEventListener('input', () => {
 });
 kb.addEventListener('keydown', e => { const m = { Escape: 'esc', Tab: 'tab', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Delete: 'del' }[e.key]; if (m) { e.preventDefault(); key(m); } });
 
+// Le PC dit qu'un champ de texte a été touché : on ouvre le clavier du téléphone (et on le range quand on clique ailleurs).
+// Android l'autorise juste après un geste : le clic qui vient d'avoir lieu sert de geste.
+window.onPcKbd = on1 => {
+  if (!on('autokbd') || $('#sess').hidden) return; const k = $('#kb');
+  if (on1) { if (document.activeElement !== k) { k.value = ''; k.focus({ preventScroll: true }); } }
+  else if (document.activeElement === k) k.blur();
+};
 window.addEventListener('pagehide', () => { if (pc && NET) tx(['bye']); else if (pc) navigator.sendBeacon?.('/api/bye', new Blob([JSON.stringify({ token: LS.get('lz-token') })], { type: 'application/json' })); });
 // ---------- Connexion par code, depuis n'importe où ----------
 const NOTFOUND = 'PC introuvable : vérifie le code, que Lazuli est ouvert sur le PC et que « Accès depuis internet » y est activé.';
