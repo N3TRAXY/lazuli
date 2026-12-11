@@ -58,7 +58,8 @@
     <button data-a="snd" id="sndb">🔇<small>Son</small></button>
     <button data-a="scr">🖥<small>Écran</small></button>
     <button data-a="full">⛶<small>Plein écran</small></button>
-    <button data-a="set">⚙<small>Réglages</small></button>
+    <button data-a="pw">🔑<small>Mots de passe</small></button>
+<button data-a="set">⚙<small>Réglages</small></button>
     <button data-a="quit" class="danger">✕<small>Quitter</small></button>
   </nav>
   </div>
@@ -75,7 +76,11 @@
     <label class="set"><span>Clavier auto sur les zones de texte</span><input type="checkbox" class="sw" data-k="autokbd"></label>
     <label class="set"><span>Vibrations</span><input type="checkbox" class="sw" data-k="vibe"></label>
   </div>
-  <div id="keys" class="sheet" hidden>
+  <div id="pwsheet" class="sheet setsheet pwsheet" hidden>
+    <div class="sh-h"><b>Mots de passe</b><span class="muted small">du coffre de ce PC</span></div>
+    <input id="pwq" type="search" placeholder="Rechercher un site, un identifiant…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="pwl"></div>
+  </div>  <div id="keys" class="sheet" hidden>
     <div class="mods"><button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Maj</button><button data-mod="win">Win</button></div>
     <div class="grid">
       <button data-k="esc">Échap</button><button data-k="tab">Tab</button><button data-k="enter">Entrée</button><button data-k="back">⌫</button>

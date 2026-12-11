@@ -222,16 +222,17 @@ area.addEventListener('contextmenu', e => e.preventDefault());
 // ---------- Menu du bas rétractable ----------
 // Toucher la languette = ouvrir/fermer ; glisser vers le bas = cacher, vers le haut = montrer. Se cache tout seul après 4 s sans y toucher (réglable).
 let hideT = null;
-const SHEETS = ['#keys', '#setsheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set' };
+const SHEETS = ['#keys', '#setsheet', '#pwsheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set', '#pwsheet': 'pw' };
 const sheetsOpen = () => SHEETS.some(s => !$(s).hidden);
 function openSheet(id) { // un seul panneau ouvert à la fois
   const show = $(id).hidden;
   for (const s of SHEETS) { $(s).hidden = !(show && s === id); $(`#bar [data-a="${SBTN[s]}"]`)?.classList.toggle('on', show && s === id); }
   if (show && id === '#setsheet') syncSettings();
+  if (show && id === '#pwsheet') pwLoad();
 }
 function dock(open) {
   $('#dock').classList.toggle('open', open);
-  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz'].includes(b.dataset.a)) b.classList.remove('on'); }); }
+  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz', 'pw'].includes(b.dataset.a)) b.classList.remove('on'); }); }
   armHide();
 }
 function armHide() { clearTimeout(hideT); if (on('autohide') && $('#dock').classList.contains('open')) hideT = setTimeout(() => { if (!sheetsOpen() && document.activeElement !== $('#kb')) dock(false); else armHide(); }, 4000); }
@@ -252,6 +253,7 @@ $('#bar').onclick = async e => {
     case 'keys': openSheet('#keys'); break;
     case 'lz': window.lzApp.home(); break;
     case 'set': openSheet('#setsheet'); break;
+    case 'pw': openSheet('#pwsheet'); break;
     case 'mode': setMode(mode === 'pad' ? 'touch' : 'pad'); break;
     case 'snd': { const v = $('#v'); v.muted = !v.muted; v.play().catch(() => {}); b.innerHTML = v.muted ? '🔇<small>Son</small>' : '🔊<small>Son</small>'; b.classList.toggle('on', !v.muted); break; }
     case 'scr': { if (!hello || hello.screens.length < 2) break; const i = hello.screens.findIndex(s => s.id === prefs.screen); const s = hello.screens[(i + 1) % hello.screens.length]; prefs.screen = s.id; LS.set('lz-screen', s.id); if (NET) tx(['scr', s.id]); else api('screen', { id: s.id }).catch(() => {}); break; }
@@ -260,6 +262,47 @@ $('#bar').onclick = async e => {
   }
 };
 $('#setsheet').addEventListener('touchstart', armHide, { passive: true });
+// ---------- Mots de passe : le coffre du PC (ouvert sur le PC), un secret à la fois ----------
+// « Taper sur le PC » écrit dans le champ où est le curseur du PC ; « Copier » le met dans le presse-papiers du téléphone (effacé après 30 s si possible).
+let pwItems = [], pwOpen = null;
+const PWICO = { login: '🌐', wifi: '📶', note: '📝', card: '💳' };
+const pwEsc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const pwToast = t => { const d = document.createElement('div'); d.className = 'lztoast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2400); };
+async function pwLoad() {
+  const L = $('#pwl'); L.innerHTML = '<p class="muted pwmsg">Chargement…</p>';
+  let r; try { r = await window.lzRpc('pwList'); } catch (e) { L.innerHTML = `<p class="muted pwmsg">${pwEsc(e.message)}</p>`; return; }
+  if (!r || r.error) { L.innerHTML = `<p class="muted pwmsg">${pwEsc(r?.error || 'Lazuli sur le PC n\'est pas à jour : redémarre-le.')}</p>`; return; }
+  if (r.state === 'none') { L.innerHTML = '<p class="muted pwmsg">Pas encore de coffre sur ce PC. Crée-le dans Lazuli › Mots de passe.</p>'; return; }
+  if (r.state === 'locked') { L.innerHTML = '<p class="muted pwmsg">🔒 Le coffre est verrouillé sur le PC.<br>Ouvre-le sur le PC (Lazuli › Mots de passe), puis touche Réessayer.</p><button id="pwre">Réessayer</button>'; $('#pwre').onclick = pwLoad; return; }
+  pwItems = r.items || []; pwDraw();
+}
+function pwDraw() {
+  const q = $('#pwq').value.trim().toLowerCase();
+  const l = (q ? pwItems.filter(e => (e.site + ' ' + e.user + ' ' + e.sub).toLowerCase().includes(q)) : pwItems).slice(0, 80);
+  $('#pwl').innerHTML = l.length ? l.map(e => `<div class="pwi" data-id="${pwEsc(e.id)}"><div><b>${PWICO[e.type] || '🔑'} ${pwEsc(e.site || '(sans nom)')}${e.fav ? ' ★' : ''}</b></div><div class="muted">${pwEsc(e.user || e.sub || '')}</div>${pwOpen === e.id ? pwActs(e) : ''}</div>`).join('')
+    : `<p class="muted pwmsg">${pwItems.length ? 'Rien ne correspond.' : 'Le coffre est vide.'}</p>`;
+}
+function pwActs(e) {
+  const b = (f, a, t) => `<button data-f="${f}" data-do="${a}">${t}</button>`;
+  if (e.type === 'card') return `<div class="pwa">${b('card.number', 'copy', 'Copier le n°')}${b('card.number', 'type', 'Taper le n° sur le PC')}${b('card.code', 'copy', 'Copier le code')}</div>`;
+  if (e.type === 'note') return `<div class="pwa">${b('note', 'copy', 'Copier la note')}${b('note', 'type', 'Taper sur le PC')}</div>`;
+  return `<div class="pwa">${e.user ? b('user', 'type', 'Taper l\'identifiant') : ''}${b('pass', 'type', 'Taper le mot de passe')}${e.totp ? b('totp', 'type', 'Taper le code 2FA') : ''}${e.user ? b('user', 'copy', 'Copier l\'identifiant') : ''}${b('pass', 'copy', 'Copier le mot de passe')}${e.totp ? b('totp', 'copy', 'Copier le code 2FA') : ''}</div>`;
+}
+$('#pwq').addEventListener('input', () => { pwOpen = null; pwDraw(); armHide(); });
+$('#pwsheet').addEventListener('touchstart', armHide, { passive: true });
+$('#pwl').addEventListener('click', async ev => {
+  const bt = ev.target.closest('button[data-do]'), it = ev.target.closest('.pwi'); if (!it) return;
+  if (!bt) { pwOpen = pwOpen === it.dataset.id ? null : it.dataset.id; return pwDraw(); }
+  bt.disabled = true;
+  try {
+    if (bt.dataset.do === 'type') { const r = await window.lzRpc('pwType', it.dataset.id, bt.dataset.f); pwToast(r?.error || r?.msg || 'Tapé.'); }
+    else {
+      const r = await window.lzRpc('pwField', it.dataset.id, bt.dataset.f); if (r?.error) { pwToast(r.error); return; }
+      await navigator.clipboard.writeText(r.v); pwToast('Copié (effacé dans 30 s).');
+      const v = r.v; setTimeout(async () => { try { if (document.hasFocus() && await navigator.clipboard.readText() === v) await navigator.clipboard.writeText(''); } catch {} }, 30000);
+    }
+  } catch (e) { pwToast(e.message || 'Échec.'); } finally { bt.disabled = false; }
+});
 $('#keys').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; armHide();
   if (b.dataset.mod) { const m = b.dataset.mod; mods.has(m) ? mods.delete(m) : mods.add(m); b.classList.toggle('on', mods.has(m)); return; }

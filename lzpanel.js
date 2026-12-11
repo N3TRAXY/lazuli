@@ -107,6 +107,7 @@
     try { screen.orientation?.unlock?.(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch {}
     if (!opened) load();
   }
+  window.lzRpc = (name, ...args) => req(['rpc', name, args], 15000); // appels simples vers le PC (mots de passe…)
   window.lzApp = {
     open() { $('#home').hidden = true; opened = false; appOn(); },
     home: appOn,
