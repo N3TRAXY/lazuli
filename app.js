@@ -110,7 +110,7 @@ async function connect() {
 }
 function enterSession() {
   statsT = setInterval(stats, 1000); keepAwake();
-  window.lzApp.open(); // on arrive sur l'appli Lazuli ; l'écran du PC est un onglet
+  $('#home').hidden = true; window.lzBridge.screen(); // l'appli du téléphone est indépendante : se connecter = voir et contrôler l'écran du PC, rien d'autre
 }
 function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; chu = null; last = {}; keepAwake(); }
 async function leave(why) {
