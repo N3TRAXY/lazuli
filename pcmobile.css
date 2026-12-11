@@ -1,0 +1,31 @@
+/* Lazuli mobile — la vraie interface de Lazuli, adaptée à l'écran du téléphone (mêmes thèmes, mêmes couleurs) */
+.lz-mobile, .lz-mobile body { height: 100%; height: 100dvh; -webkit-tap-highlight-color: transparent; }
+.lz-mobile body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: 100vw; overflow: hidden; }
+.lz-mobile .top { overflow: hidden; }
+.lz-mobile #gsearch { flex: 0 0 auto; width: 36px; min-width: 0; padding: 0; justify-content: center; margin-left: auto; }
+.lz-mobile #gsearch > span { display: none; }
+.lz-mobile .top { padding: calc(6px + env(safe-area-inset-top)) 10px 6px; gap: 8px; min-height: 48px; box-sizing: border-box; -webkit-app-region: no-drag; }
+.lz-mobile .top .brand { font-size: 15px; flex: none; }
+.lz-mobile .top .chips { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+.lz-mobile .top .chips::-webkit-scrollbar { display: none; }
+.lz-mobile .top .chip { flex: none; }
+.lz-mobile .lzm-acts { display: flex; gap: 6px; flex: none; }
+.lz-mobile .lzm-menu { all: unset; font-size: 20px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 8px; color: var(--tx); cursor: pointer; flex: none; }
+/* Menu de gauche : tiroir qui glisse depuis le bord */
+.lz-mobile .side { position: fixed !important; z-index: 60 !important; top: 0 !important; bottom: 0 !important; left: 0 !important; height: 100% !important; width: min(78vw, 290px) !important; display: flex !important; visibility: visible !important; opacity: 1 !important; box-sizing: border-box; padding-top: calc(14px + env(safe-area-inset-top)); transform: translateX(-105%) !important; transition: none !important; animation: none !important; box-shadow: 0 0 40px #0009; }
+.lz-mobile.lzm-open .side { transform: none !important; }
+.lz-mobile.lzm-open body::after { content: ''; position: fixed; inset: 0; background: #0007; z-index: 55; }
+.lz-mobile main { grid-column: 1; padding: 12px 12px calc(28px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+.lz-mobile main.full { padding: 0; }
+.lz-mobile main * { min-width: 0; }
+.lz-mobile main img, .lz-mobile main video, .lz-mobile main canvas, .lz-mobile main svg { max-width: 100%; }
+.lz-mobile main table { display: block; overflow-x: auto; }
+.lz-mobile #subnav { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+.lz-mobile #subnav > * { flex: none; }
+.lz-mobile input, .lz-mobile select, .lz-mobile textarea { font-size: 16px; max-width: 100%; } /* pas de zoom automatique sur iPhone */
+@media (max-width: 760px) {
+  .lz-mobile .s1, .lz-mobile .s2, .lz-mobile .s3, .lz-mobile .s4, .lz-mobile .s5, .lz-mobile .s6, .lz-mobile .s7, .lz-mobile .s8, .lz-mobile .s9 { grid-column: span 12 !important; }
+  .lz-mobile .top .chips .chip:nth-child(n+3), .lz-mobile #c-adm { display: none; }
+  .lz-mobile .tab > h1 { font-size: 22px; }
+}
+.lz-mobile .hx-g { grid-template-columns: minmax(0, 1fr) !important; }

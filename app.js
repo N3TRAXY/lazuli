@@ -15,10 +15,10 @@ const DEF = { screen: '', quality: 'auto', fps: WEAK ? '30' : '60', mode: 'pad',
 const prefs = {}; for (const k in DEF) prefs[k] = LS.get('lz-' + k) ?? DEF[k];
 if (!['auto', 'eco', 'std', 'hd', 'max'].includes(prefs.quality)) prefs.quality = 'auto'; // anciennes valeurs
 const on = k => prefs[k] === '1';
-const LAN = location.protocol === 'http:'; // page servie par le PC lui-même (Wi-Fi de la maison)
+const LAN = location.protocol === 'http:' && location.hostname !== 'localhost'; // servi par le PC sur le Wi-Fi (localhost = essais) // page servie par le PC lui-même (Wi-Fi de la maison)
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 let NET = null; // session ouverte par code (internet) : { code }
-let hello = null, pc = null, ch = null, mode = prefs.mode, mods = new Set(), statsT = null, wake = null;
+let hello = null, pc = null, ch = null, chu = null, mode = prefs.mode, mods = new Set(), statsT = null, wake = null;
 
 // ---------- Accueil / appairage ----------
 async function boot() {
@@ -84,7 +84,8 @@ async function makeOffer(ice) {
     pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
     ch = pc.createDataChannel('in', { ordered: true });
     ch.onopen = () => window.lzApp?.sync(); // image envoyée seulement sur l'onglet Écran
-    ch.onmessage = e => { try { window.onPcMsg?.(JSON.parse(e.data)); } catch {} }; // réponses du PC (panneau « Lazuli »)
+    ch.onmessage = onDc; // réponses du PC
+    chu = pc.createDataChannel('ui', { ordered: true }); chu.onmessage = onDc; // interface de Lazuli (gros envois à part, la souris reste rapide)
     const v = $('#v'), ms = new MediaStream();
     pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {} };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState) && (!$('#sess').hidden || !$('#app').hidden)) leave('La connexion a été perdue.'); }; // avant la session : géré par la connexion elle-même
@@ -111,7 +112,7 @@ function enterSession() {
   statsT = setInterval(stats, 1000); keepAwake();
   window.lzApp.open(); // on arrive sur l'appli Lazuli ; l'écran du PC est un onglet
 }
-function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; last = {}; keepAwake(); }
+function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; chu = null; last = {}; keepAwake(); }
 async function leave(why) {
   if (NET) { tx(['bye']); await new Promise(r => setTimeout(r, 200)); } else api('bye').catch(() => {});
   cleanup(); NET = null;
@@ -119,6 +120,13 @@ async function leave(why) {
   try { document.exitFullscreen?.(); } catch {}
   boot().then(() => why && msg(`<p class="muted">${esc(why)}</p>`));
 }
+const parts = new Map();
+function onDc(e) { // messages du PC ; les gros arrivent en morceaux
+  let m; try { m = JSON.parse(e.data); } catch { return; }
+  if (m[0] === 'part') { const [, id, i, n, str] = m; const p = parts.get(id) || { a: [], k: 0 }; if (!p.a[i]) { p.a[i] = str; p.k++; } parts.set(id, p); if (p.k < n) return; parts.delete(id); try { m = JSON.parse(p.a.join('')); } catch { return; } }
+  window.onPcMsg?.(m);
+}
+const txu = m => { const c = chu && chu.readyState === 'open' ? chu : ch; if (c && c.readyState === 'open') c.send(JSON.stringify(m)); };
 const tx = m => { if (ch && ch.readyState === 'open') ch.send(JSON.stringify(m)); };
 
 // ---------- Mesures + réglage automatique (« Auto ») ----------
@@ -376,4 +384,4 @@ if (!NOINST) {
 }
 
 boot();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext && !LAN) navigator.serviceWorker.register('sw.js').catch(() => {});

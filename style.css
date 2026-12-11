@@ -92,3 +92,5 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 .lz-grid button,.lz-chips button,.lz-pp,.lz-ctl button,#lz-mute{background:var(--panel2);border:1px solid var(--line);color:var(--tx);font-family:inherit;cursor:pointer}
 .lz-grid button:active,.lz-chips button:active,.lz-g:active,.lz-big:active{transform:scale(.97)}
 .lz-ctl .p{background:var(--acc);border-color:var(--acc);color:#fff}
+#lz-frame{flex:1;width:100%;border:0;background:var(--bg)}
+.lz-load{margin:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center;max-width:420px}.lz-load img{width:72px;border-radius:18px}.lz-load .btn{width:100%}
