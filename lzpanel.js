@@ -111,6 +111,11 @@
   }
   function screenOn() { // bureau à distance : l'image repart, plein écran paysage
     A.hidden = true; $('#sess').hidden = false; tx(['vid', true]); clearInterval(liveT);
+    const v = $('#v'); v.play().catch(() => {}); // Android met en pause une vidéo cachée : on la relance
+    let n0 = -1; const chk = async k => { // pas d'image après quelques secondes : on redemande au PC
+      if ($('#sess').hidden || !pc) return; let n = 0; (await pc.getStats()).forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') n = x.framesDecoded || 0; });
+      if (n0 >= 0 && n > n0) return; n0 = n; v.play().catch(() => {}); tx(['vid', true]); if (k < 4) setTimeout(() => chk(k + 1), 1500); else if (!v.videoWidth) toast('Pas d\'image : redémarre Lazuli sur le PC.');
+    }; setTimeout(() => chk(0), 1200);
     setMode(mode); syncSettings(); dock(true);
     try { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch {}
   }
