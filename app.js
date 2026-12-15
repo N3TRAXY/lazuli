@@ -110,7 +110,6 @@ async function connect() {
 }
 function enterSession() {
   statsT = setInterval(stats, 1000); keepAwake();
-  if (pwAfter) { pwAfter = false; setTimeout(() => { dock(true); if ($('#pwsheet').hidden) openSheet('#pwsheet'); }, 300); } // venu par « Mots de passe »
   $('#home').hidden = true; window.lzBridge.screen(); // l'appli du téléphone est indépendante : se connecter = voir et contrôler l'écran du PC, rien d'autre
 }
 function cleanup() { clearInterval(statsT); try { pc?.close(); } catch {} pc = null; ch = null; chu = null; last = {}; keepAwake(); }
@@ -347,7 +346,7 @@ const clip = v => String(v || '').slice(0, 60);
 function drawNet() {
   $('#netc').hidden = false;
   if (!(window.LZ && globalThis.crypto?.subtle && window.WebSocket)) { $('#netf').hidden = true; $('#nhint').innerHTML = `Pour te connecter depuis n'importe où, installe l'appli <b>Lazuli</b> : <a href="${APP}" style="color:var(--acc)">${APP.replace('https://', '')}</a>`; }
-  const l = pcs(); $('#recent').hidden = !l.length; $('#pwc').hidden = !(l.length && !$('#netf').hidden);
+  const l = pcs(); $('#recent').hidden = !l.length; window.lzVault?.refresh();
   $('#rlist').innerHTML = l.map((p, i) => `<div class="rec"><button class="rgo" data-i="${i}"><b>💻 ${esc(p.name || 'PC')}</b><span class="muted small">${fmt(p.code)}${p.trust ? ' · appareil de confiance' : ''}</span></button><button class="rdel" data-del="${i}" aria-label="Oublier ce PC">✕</button></div>`).join('');
 }
 $('#ncode').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = fmt(d); LS.set('lz-code', d || null); });
@@ -362,8 +361,7 @@ $('#rlist').addEventListener('click', e => {
   if (b.dataset.del != null) { const p = l[+b.dataset.del]; if (p && confirm(`Oublier « ${p.name || fmt(p.code)} » sur ce téléphone ?`)) { LS.set('lz-pcs', JSON.stringify(l.filter(x => x !== p))); drawNet(); } return; }
   const p = l[+b.dataset.i]; if (p) { $('#ncode').value = fmt(p.code); LS.set('lz-code', p.code); netConnect(p.code); }
 });
-let pwAfter = false; // se connecter puis ouvrir directement les mots de passe
-$('#pwgo').onclick = () => { const code = $('#ncode').value.replace(/\D/g, '') || pcs()[0]?.code; if (!code || code.length !== 6) return msg('<p class="muted">Tape d\'abord le code du PC (6 chiffres).</p>'); pwAfter = true; netConnect(code); };async function netConnect(code) {
+async function netConnect(code) {
   const btn = $('#ngo'), st = t => { btn.textContent = t; };
   if (btn.disabled) return; btn.disabled = true; $('#msg').hidden = true;
   const rec = pcs().find(p => p.code === code) || { code }, dst = 'lazuli2-' + code;

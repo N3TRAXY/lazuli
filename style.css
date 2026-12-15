@@ -104,3 +104,21 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 .pwsheet .pwi .muted{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pwsheet .pwa{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pwsheet .pwa button{flex:1 1 30%;padding:9px 4px;font-size:12px}
 .pwsheet .pwmsg{padding:14px 2px;line-height:1.5}
+/* Coffre de mots de passe du téléphone (pwvault.js) */
+.pv{padding-bottom:40px}
+.pvh{display:flex;align-items:center;gap:8px;margin:4px 0 2px}.pvh b{flex:1;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pvh span{display:flex;gap:6px}
+.pvb{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:600 14px inherit;font-family:inherit;flex:none}
+.pvh .pvb{font-size:18px;padding:6px 12px}
+.pvst{margin:2px 0 12px;min-height:1em;line-height:1.4}
+.pvbar{display:flex;gap:8px;margin-bottom:10px}.pvbar input{flex:1;max-width:none}.pvbar .btn{font-size:20px;padding:8px 16px}
+.pvi{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px;color:var(--tx);font:inherit}
+.pvi>span:last-child{display:flex;flex-direction:column;min-width:0}.pvi b,.pvi small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pvi small{font-size:12px;margin-top:2px}
+.pvic{font-size:22px;width:30px;text-align:center;flex:none}
+.pvmsg{padding:16px 4px;line-height:1.5}
+.pvr{padding:10px 0;border-top:1px solid var(--line)}.pvr:first-child{border-top:0}.pvr>div{display:flex;align-items:center;gap:8px;margin-top:4px}
+.pvv{flex:1;min-width:0;word-break:break-all;font-size:16px}.pvv.sec,.pvtotp{font-family:ui-monospace,Consolas,monospace;letter-spacing:1px}
+.pvnote{white-space:pre-wrap;word-break:break-word;margin-top:4px}
+.pvacts{display:flex;gap:8px;flex-wrap:wrap}.pvacts .btn{flex:1}.pvdel{color:var(--bad)}
+.pvf{display:block;margin-bottom:12px}.pvf small{display:block;margin-bottom:4px}.pvf input,.pvf select,.pvf textarea{width:100%;max-width:none;box-sizing:border-box}
+.pvf textarea{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;resize:vertical}
+.pvpw{display:flex;gap:8px}.pvpw input{flex:1}
