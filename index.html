@@ -18,12 +18,12 @@
   <section id="inst" class="card inst" hidden><div><b>Installer l'appli Lazuli</b><span class="muted small" id="insth">Elle s'ouvrira comme une vraie appli, depuis l'écran d'accueil.</span></div><button class="btn p" id="instb">Installer</button><button class="instx" id="instx" aria-label="Ne plus proposer">✕</button></section>
   <section id="msg" class="card" hidden></section>
   <section id="netc" class="card" hidden>
-    <h2>Se connecter à un PC</h2>
+    <h2>Se connecter à un appareil</h2>
     <form id="netf" autocomplete="off">
-      <label class="set col"><span>Code du PC</span><input id="ncode" inputmode="numeric" placeholder="123 456" maxlength="7" autocomplete="off" enterkeyhint="go"></label>
+      <label class="set col"><span>Code du PC ou du téléphone</span><input id="ncode" inputmode="numeric" placeholder="123 456" maxlength="7" autocomplete="off" enterkeyhint="go"></label>
       <button class="btn p big" id="ngo" type="submit">Se connecter</button>
     </form>
-    <p class="muted small" id="nhint">Le code est sur le PC, dans <b>Lazuli › Connexions</b> (« Autoriser les connexions » doit être activé). La 1re fois, accepte la demande sur le PC.</p>
+    <p class="muted small" id="nhint">Le code est sur l'autre appareil : sur un PC dans <b>Lazuli › Connexions</b> (« Autoriser les connexions » activé), sur un téléphone dans <b>Recevoir une connexion</b>. Accepte la demande sur l'autre appareil.</p>
   </section>
   <section id="recent" class="card" hidden><h2>PC récents</h2><div id="rlist"></div></section>
   <section id="pvc" class="card" hidden><h2>🔑 Mots de passe</h2><p class="muted small" id="pvcs"></p><button class="btn p" id="pvopen" style="width:100%">Ouvrir mes mots de passe</button></section>
@@ -119,4 +119,6 @@
 <script src="pwvault.js"></script>
 <script src="share.js"></script>
 <script src="lznotif.js"></script>
+<script src="qrcode.js"></script>
+<script src="lzhost.js"></script>
 </body></html>

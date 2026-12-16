@@ -363,7 +363,7 @@ window.onPcKbd = on1 => {
 };
 window.addEventListener('pagehide', () => { if (pc && NET) tx(['bye']); else if (pc) navigator.sendBeacon?.('/api/bye', new Blob([JSON.stringify({ token: LS.get('lz-token') })], { type: 'application/json' })); });
 // ---------- Connexion par code, depuis n'importe où ----------
-const NOTFOUND = 'PC introuvable : vérifie le code, que Lazuli est ouvert sur le PC et que « Autoriser les connexions » y est activé.';
+const NOTFOUND = 'Appareil introuvable : vérifie le code. Sur un PC, Lazuli doit être ouvert avec « Autoriser les connexions » activé ; sur un téléphone, l\'appli doit être ouverte sur « Recevoir une connexion ».';
 const NOLINK = 'Le téléphone et le PC n\'ont pas réussi à se joindre (fréquent en 4G/5G ou sur un Wi-Fi public). Sur le PC, dans Lazuli › Connexions, ajoute une clé de relais TURN gratuite, puis réessaie. Sur le Wi-Fi de la maison, ça marche sans.';
 const fmt = c => String(c).replace(/(\d{3})(?=\d)/g, '$1 ');
 const pcs = () => { try { const l = JSON.parse(LS.get('lz-pcs') || '[]'); return Array.isArray(l) ? l.filter(p => p && /^\d{6}$/.test(p.code)) : []; } catch { return []; } };
@@ -381,7 +381,7 @@ $('#ncode').addEventListener('input', e => { const d = e.target.value.replace(/\
 { const c = LS.get('lz-code') || pcs()[0]?.code; if (c && /^\d{1,6}$/.test(c)) $('#ncode').value = fmt(c); } // le dernier code tapé reste, même après avoir fermé l'appli
 $('#netf').addEventListener('submit', e => {
   e.preventDefault(); const code = $('#ncode').value.replace(/\D/g, '');
-  if (code.length !== 6) return msg('<p class="muted">Le code du PC fait 6 chiffres.</p>');
+  if (code.length !== 6) return msg('<p class="muted">Le code fait 6 chiffres.</p>');
   netConnect(code);
 });
 $('#rlist').addEventListener('click', e => {
@@ -415,8 +415,8 @@ async function netConnect(code) {
     let asked = false;
     for (;;) {
       m = await get(75000, 'Le PC ne répond plus.'); if (m.lz !== 'wait') break;
-      asked = true; st('En attente d\'acceptation sur le PC…');
-      msg(`<h2>Accepte sur le PC</h2><p class="muted">Une demande s'affiche sur le PC (dans l'île de Lazuli). Vérifie qu'elle montre le même code :</p><div class="sas">${esc(await LZ.sas(k))}</div>`);
+      asked = true; st('En attente d\'acceptation…');
+      msg(`<h2>Accepte sur l'autre appareil</h2><p class="muted">Une demande s'affiche sur l'autre appareil (sur un PC : dans l'île de Lazuli). Vérifie qu'elle montre le même code :</p><div class="sas">${esc(await LZ.sas(k))}</div>`);
     }
     $('#msg').hidden = true;
     if (m.lz === 'err') throw new Error(m.msg || 'Refusé par le PC.');
