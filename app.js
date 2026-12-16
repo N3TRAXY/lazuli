@@ -15,6 +15,7 @@ const DEF = { screen: '', quality: 'auto', fps: WEAK ? '30' : '60', mode: 'pad',
 const prefs = {}; for (const k in DEF) prefs[k] = LS.get('lz-' + k) ?? DEF[k];
 if (!['auto', 'eco', 'std', 'hd', 'max'].includes(prefs.quality)) prefs.quality = 'auto'; // anciennes valeurs
 const on = k => prefs[k] === '1';
+const VIEWPC = location.protocol === 'lzview:'; // ouverte dans Lazuli sur un autre PC (Connexions › Se connecter à un autre PC)
 const LAN = location.protocol === 'http:' && location.hostname !== 'localhost'; // servi par le PC sur le Wi-Fi (localhost = essais) // page servie par le PC lui-même (Wi-Fi de la maison)
 const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 let NET = null; // session ouverte par code (internet) : { code }
@@ -29,7 +30,7 @@ async function boot() {
   if (code) {
     history.replaceState(null, '', '/');
     $('#pairing').hidden = false;
-    $('#devname').value = LS.get('lz-name') || (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? 'Téléphone Android' : 'Tablette Android') : /iPhone/i.test(navigator.userAgent) ? 'iPhone' : /iPad/i.test(navigator.userAgent) ? 'iPad' : 'Mon téléphone');
+    $('#devname').value = LS.get('lz-name') || (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? 'Téléphone Android' : 'Tablette Android') : /iPhone/i.test(navigator.userAgent) ? 'iPhone' : /iPad/i.test(navigator.userAgent) ? 'iPad' : VIEWPC ? 'PC (Lazuli)' : 'Mon téléphone');
     $('#pairgo').onclick = async () => {
       $('#pairgo').disabled = true;
       try { const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name: $('#devname').value }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); LS.set('lz-token', j.token); LS.set('lz-name', $('#devname').value); boot(); }
@@ -67,8 +68,8 @@ for (const el of $$('[data-k]')) {
   });
 }
 const baseH = () => Math.min(WEAK ? 720 : 1080, Math.max(480, SHORT || 1080)); // « Auto » : jamais plus grand que l'écran de l'appareil
-const ad = { h: baseH(), f: +prefs.fps, bad: 0, good: 0 }; // réglage automatique en cours
-const sendCfg = () => tx(['cfg', { quality: prefs.quality, fps: prefs.quality === 'auto' ? ad.f : +prefs.fps, h: ad.h, prio: prefs.prio }]);
+const ad = { h: baseH(), f: +prefs.fps, bad: 0, good: 0, br: 1, brOk: 0 }; // réglage automatique en cours (br : part du débit max, baissée quand la ligne sature)
+const sendCfg = () => tx(['cfg', { quality: prefs.quality, fps: prefs.quality === 'auto' ? ad.f : +prefs.fps, h: ad.h, prio: prefs.prio, br: ad.br }]);
 async function keepAwake() {
   try { if (on('awake') && pc && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } else if ((!on('awake') || !pc) && wake) { await wake.release(); wake = null; } } catch {}
 }
@@ -79,7 +80,7 @@ const buzz = ms => { if (on('vibe')) navigator.vibrate?.(ms); };
 $('#go').onclick = connect;
 // Prépare la connexion WebRTC et l'offre (commun au Wi-Fi et à internet)
 async function makeOffer(ice) {
-    ad.h = baseH(); ad.f = +prefs.fps; ad.bad = ad.good = ad.n = 0; ad.rtt0 = 0;
+    ad.h = baseH(); ad.f = +prefs.fps; ad.bad = ad.good = ad.n = 0; ad.rtt0 = 0; ad.br = 1; ad.brOk = 0;
     pc = new RTCPeerConnection({ iceServers: ice });
     pc.addTransceiver('video', { direction: 'recvonly' }); pc.addTransceiver('audio', { direction: 'recvonly' });
     ch = pc.createDataChannel('in', { ordered: true });
@@ -93,7 +94,9 @@ async function makeOffer(ice) {
     // départ net tout de suite (sinon WebRTC commence très bas et l'image reste floue quelques secondes)
     const h = prefs.quality === 'auto' ? ad.h : { eco: 720, std: 1080, hd: 1440, max: 2160 }[prefs.quality];
     const start = h <= 720 ? 4000 : h <= 1080 ? 8000 : h <= 1440 ? 14000 : 25000; // kb/s
-    off.sdp = off.sdp.replace(/^(a=fmtp:\d+ [^\r\n]*)/gm, (l) => /apt=|minptime|useinbandfec/.test(l) ? l : `${l};x-google-start-bitrate=${start};x-google-min-bitrate=${Math.round(start / 2)}`);
+    // VP8 n'a pas de ligne « fmtp » : sans elle, le débit de départ n'était jamais appliqué (banc du 16/12 : 240p à 10 i/s au lieu de 480-720p à 30 i/s)
+    off.sdp = off.sdp.replace(/^a=rtpmap:(\d+) (VP8|VP9|AV1)\/90000\r\n(?![\s\S]*?^a=fmtp:\1 )/gm, (m, pt) => `${m}a=fmtp:${pt} x-google-start-bitrate=${start};x-google-min-bitrate=${Math.round(start / 2)}\r\n`);
+    off.sdp = off.sdp.replace(/^(a=fmtp:\d+ [^\r\n]*)/gm, (l) => /apt=|minptime|useinbandfec|x-google-start/.test(l) ? l : `${l};x-google-start-bitrate=${start};x-google-min-bitrate=${Math.round(start / 2)}`);
     await pc.setLocalDescription(off);
     await new Promise(r => { if (pc.iceGatheringState === 'complete') return r(); pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, ice.length ? 4000 : 2500); });
     return pc.localDescription.sdp;
@@ -148,8 +151,14 @@ async function stats() {
     }
     if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime * 1000;
   });
+  if (rtt > 0 && last.t) ad.rtt0 = ad.rtt0 ? Math.min(ad.rtt0, rtt) : rtt; // meilleur ping vu : s'il grimpe, la ligne sature (les images font la queue)
+  if (last.t && (ad.n || 0) > 3) { // débit adaptatif (toutes qualités) : la ligne sature → −30 % tout de suite, sans toucher à la taille d'image ; remonte de 15 % après 4 s calmes
+    const sat = (ad.rtt0 && rtt > ad.rtt0 + 30) || jb > 60;
+    if (sat && ad.br > 0.35) { ad.br = Math.max(0.35, +(ad.br * 0.7).toFixed(2)); ad.brOk = 0; sendCfg(); }
+    else if (!sat && ad.br < 1 && ++ad.brOk >= 4) { ad.br = Math.min(1, +(ad.br + 0.15).toFixed(2)); ad.brOk = 0; sendCfg(); }
+  }
+  if (prefs.quality !== 'auto') ad.n = (ad.n || 0) + 1;
   if (prefs.quality === 'auto' && last.t) {
-    if (rtt > 0) ad.rtt0 = ad.rtt0 ? Math.min(ad.rtt0, rtt) : rtt; // meilleur ping vu : s'il grimpe, la ligne sature (les images font la queue)
     const queued = NET && (jb > 80 || (ad.rtt0 && rtt > ad.rtt0 + 50));
     const slow = (ad.n = (ad.n || 0) + 1) > 6 && (dec > 900 / ad.f || drop > 4 || jb > 150 || queued); // pas le nombre d'i/s : un écran immobile en envoie peu, ce n'est pas un ralentissement
     if (slow) { ad.bad++; ad.good = 0; } else { ad.good++; ad.bad = Math.max(0, ad.bad - 1); }
@@ -163,7 +172,7 @@ async function stats() {
     }
   }
   const lag = Math.round(rtt / 2 + jb + dec + 8); // retard estimé : réseau + attente + décodage + capture
-  if (on('stats')) $('#stats').textContent = `${prefs.quality === 'auto' ? 'Auto · ' : ''}${fh ? fh + 'p · ' : ''}${Math.round(fps)} i/s · retard ~${lag} ms (Wi-Fi ${Math.round(rtt)} · attente ${Math.round(jb)} · décodage ${Math.round(dec)})${drop > 0 ? ' · ' + drop + ' perdues' : ''}`;
+  if (on('stats')) $('#stats').textContent = `${prefs.quality === 'auto' ? 'Auto · ' : ''}${fh ? fh + 'p · ' : ''}${Math.round(fps)} i/s · retard ~${lag} ms (Wi-Fi ${Math.round(rtt)} · attente ${Math.round(jb)} · décodage ${Math.round(dec)})${drop > 0 ? ' · ' + drop + ' perdues' : ''}${ad.br < 1 ? ' · débit ' + Math.round(ad.br * 100) + ' %' : ''}`;
 }
 
 // ---------- Gestes ----------
@@ -177,6 +186,21 @@ const norm = t => { const r = vr(); return [(t.clientX - r.x) / r.w, (t.clientY 
 const flush = () => { raf = 0; if (abs) { tx(['a', abs[0], abs[1]]); abs = null; } if (rel.x || rel.y) { tx(['r', rel.x, rel.y]); rel = { x: 0, y: 0 }; } if (Math.abs(wheel) >= 1) { const w = Math.trunc(wheel); tx(['w', w]); wheel -= w; } };
 const queue = () => { if (!raf) raf = requestAnimationFrame(flush); };
 const click = (b = 'l') => { tx(['d', b]); tx(['u', b]); };
+// Curseur local (mode pavé) : il bouge tout de suite sous le doigt, sans attendre l'image du PC (capture + encodage + réseau + décodage).
+// Le PC renvoie sa vraie position (bords d'écran) ; à l'arrêt, il s'efface : le vrai curseur, dans l'image, a rattrapé.
+const LC = { x: -1, y: -1, w: 0, h: 0, t: 0, rx: null, ry: null, el: null, hideT: null, syncT: null };
+function lcPlace() {
+  if (!LC.el) { LC.el = document.createElement('div'); LC.el.id = 'lcur'; LC.el.hidden = true; LC.el.innerHTML = '<svg width="18" height="26" viewBox="0 0 18 26"><path d="M1 1v20l5-5 4 9 3-1.4-4-8.6h7z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg>'; $('#sess').append(LC.el); }
+  const r = vr(); LC.el.style.transform = `translate(${Math.round(r.x + LC.x * r.w)}px,${Math.round(r.y + LC.y * r.h)}px)`;
+}
+function lcMove(dx, dy) {
+  if (LC.x < 0 || !LC.w || mode !== 'pad') return;
+  LC.x = Math.min(1, Math.max(0, LC.x + dx / LC.w)); LC.y = Math.min(1, Math.max(0, LC.y + dy / LC.h)); LC.t = performance.now();
+  lcPlace(); LC.el.hidden = false;
+  clearTimeout(LC.hideT); LC.hideT = setTimeout(() => { LC.el.hidden = true; }, 700);
+  clearTimeout(LC.syncT); LC.syncT = setTimeout(() => { if (LC.rx != null) { LC.x = LC.rx; LC.y = LC.ry; lcPlace(); } }, 300); // recalé sur la vraie position
+}
+window.onPcCur = (x, y, w, h) => { if (!Number.isFinite(+x) || !Number.isFinite(+y)) return; LC.w = +w || LC.w; LC.h = +h || LC.h; LC.rx = +x; LC.ry = +y; if (LC.x < 0 || performance.now() - LC.t > 300) { LC.x = +x; LC.y = +y; } };
 area.addEventListener('touchstart', e => {
   e.preventDefault(); armHide(); const n = e.touches.length, t = e.touches[0];
   if (!T) T = { n, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, t0: performance.now(), moved: false, drag: false, max: n };
@@ -199,7 +223,7 @@ area.addEventListener('touchmove', e => {
     abs = norm(t); queue(); // une seule position envoyée par image affichée
   } else {
     const sp = Math.hypot(dx, dy), acc = 1.1 + Math.min(2.2, sp / 9), k = vr().scale * acc * (+prefs.sens || 1); // accélération douce
-    rel.x += Math.round(dx * k); rel.y += Math.round(dy * k); queue();
+    const mx = Math.round(dx * k), my = Math.round(dy * k); rel.x += mx; rel.y += my; queue(); lcMove(mx, my);
   }
 }, { passive: false });
 area.addEventListener('touchend', e => {
@@ -222,17 +246,19 @@ area.addEventListener('contextmenu', e => e.preventDefault());
 // ---------- Menu du bas rétractable ----------
 // Toucher la languette = ouvrir/fermer ; glisser vers le bas = cacher, vers le haut = montrer. Se cache tout seul après 4 s sans y toucher (réglable).
 let hideT = null;
-const SHEETS = ['#keys', '#setsheet', '#pwsheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set', '#pwsheet': 'pw' };
+const SHEETS = ['#keys', '#setsheet', '#pwsheet', '#clipsheet', '#xfersheet'], SBTN = { '#keys': 'keys', '#setsheet': 'set', '#pwsheet': 'pw', '#clipsheet': 'clip', '#xfersheet': 'xfer' };
 const sheetsOpen = () => SHEETS.some(s => !$(s).hidden);
 function openSheet(id) { // un seul panneau ouvert à la fois
   const show = $(id).hidden;
   for (const s of SHEETS) { $(s).hidden = !(show && s === id); $(`#bar [data-a="${SBTN[s]}"]`)?.classList.toggle('on', show && s === id); }
-  if (show && id === '#setsheet') syncSettings();
+  if (show && id === '#setsheet') { syncSettings(); window.lzNotif?.draw(); }
   if (show && id === '#pwsheet') pwLoad();
+  if (show && id === '#clipsheet') window.clipLoad?.();
+  if (show && id === '#xfersheet') window.xferLoad?.();
 }
 function dock(open) {
   $('#dock').classList.toggle('open', open);
-  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz', 'pw'].includes(b.dataset.a)) b.classList.remove('on'); }); }
+  if (!open) { for (const s of SHEETS) $(s).hidden = true; $$('#bar button').forEach(b => { if (['keys', 'set', 'lz', 'pw', 'clip', 'xfer'].includes(b.dataset.a)) b.classList.remove('on'); }); }
   armHide();
 }
 function armHide() { clearTimeout(hideT); if (on('autohide') && $('#dock').classList.contains('open')) hideT = setTimeout(() => { if (!sheetsOpen() && document.activeElement !== $('#kb')) dock(false); else armHide(); }, 4000); }
@@ -254,6 +280,8 @@ $('#bar').onclick = async e => {
     case 'lz': window.lzApp.home(); break;
     case 'set': openSheet('#setsheet'); break;
     case 'pw': openSheet('#pwsheet'); break;
+    case 'clip': openSheet('#clipsheet'); break;
+    case 'xfer': openSheet('#xfersheet'); break;
     case 'mode': setMode(mode === 'pad' ? 'touch' : 'pad'); break;
     case 'snd': { const v = $('#v'); v.muted = !v.muted; v.play().catch(() => {}); b.innerHTML = v.muted ? '🔇<small>Son</small>' : '🔊<small>Son</small>'; b.classList.toggle('on', !v.muted); break; }
     case 'scr': { if (!hello || hello.screens.length < 2) break; const i = hello.screens.findIndex(s => s.id === prefs.screen); const s = hello.screens[(i + 1) % hello.screens.length]; prefs.screen = s.id; LS.set('lz-screen', s.id); if (NET) tx(['scr', s.id]); else api('screen', { id: s.id }).catch(() => {}); break; }
@@ -335,13 +363,13 @@ window.onPcKbd = on1 => {
 };
 window.addEventListener('pagehide', () => { if (pc && NET) tx(['bye']); else if (pc) navigator.sendBeacon?.('/api/bye', new Blob([JSON.stringify({ token: LS.get('lz-token') })], { type: 'application/json' })); });
 // ---------- Connexion par code, depuis n'importe où ----------
-const NOTFOUND = 'PC introuvable : vérifie le code, que Lazuli est ouvert sur le PC et que « Accès depuis internet » y est activé.';
+const NOTFOUND = 'PC introuvable : vérifie le code, que Lazuli est ouvert sur le PC et que « Autoriser les connexions » y est activé.';
 const NOLINK = 'Le téléphone et le PC n\'ont pas réussi à se joindre (fréquent en 4G/5G ou sur un Wi-Fi public). Sur le PC, dans Lazuli › Connexions, ajoute une clé de relais TURN gratuite, puis réessaie. Sur le Wi-Fi de la maison, ça marche sans.';
 const fmt = c => String(c).replace(/(\d{3})(?=\d)/g, '$1 ');
 const pcs = () => { try { const l = JSON.parse(LS.get('lz-pcs') || '[]'); return Array.isArray(l) ? l.filter(p => p && /^\d{6}$/.test(p.code)) : []; } catch { return []; } };
 const savePc = p => { const l = pcs().filter(x => x.code !== p.code); l.unshift(p); LS.set('lz-pcs', JSON.stringify(l.slice(0, 12))); };
 const devId = () => { let d = LS.get('lz-dev'); if (!d) { d = LZ.hex(12); LS.set('lz-dev', d); } return d; };
-const devName = () => LS.get('lz-name') || (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? 'Téléphone Android' : 'Tablette Android') : /iPhone/i.test(navigator.userAgent) ? 'iPhone' : /iPad/i.test(navigator.userAgent) ? 'iPad' : 'Mon téléphone');
+const devName = () => LS.get('lz-name') || (/Android/i.test(navigator.userAgent) ? (/Mobile/i.test(navigator.userAgent) ? 'Téléphone Android' : 'Tablette Android') : /iPhone/i.test(navigator.userAgent) ? 'iPhone' : /iPad/i.test(navigator.userAgent) ? 'iPad' : VIEWPC ? 'PC (Lazuli)' : 'Mon téléphone');
 const clip = v => String(v || '').slice(0, 60);
 function drawNet() {
   $('#netc').hidden = false;
@@ -435,5 +463,23 @@ if (!NOINST) {
   $('#inst').hidden = false;
   if (LAN) { $('#insth').textContent = 'Pour te connecter aussi hors de la maison : ouvre l\'appli Lazuli, puis installe-la.'; $('#instb').textContent = 'Ouvrir'; }
 }
+// ---------- Visionneuse sur PC : vrai clavier et code tapé dans Lazuli ----------
+if (VIEWPC) {
+  document.documentElement.classList.add('viewpc');
+  const KN = { Escape: 'esc', Tab: 'tab', Enter: 'enter', Backspace: 'back', Delete: 'del', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Home: 'home', End: 'end', PageUp: 'pgup', PageDown: 'pgdn', Insert: 'ins', PrintScreen: 'prtsc', ' ': 'space' };
+  for (let i = 1; i <= 12; i++) KN['F' + i] = 'f' + i;
+  addEventListener('keydown', e => {
+    if ($('#sess').hidden || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
+    if (e.key === 'F11') return; // plein écran de la fenêtre
+    const md = []; if (e.ctrlKey) md.push('ctrl'); if (e.altKey) md.push('alt'); if (e.shiftKey) md.push('shift'); if (e.metaKey) md.push('win');
+    const nm = KN[e.key] || (/^[a-z0-9]$/i.test(e.key) && (e.ctrlKey || e.altKey || e.metaKey) ? e.key.toLowerCase() : null);
+    if (nm) { e.preventDefault(); tx(['k', nm, md]); return; }
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.altKey && !e.getModifierState('AltGraph'))) { e.preventDefault(); tx(['t', e.key]); } // lettres, accents, symboles (AltGr compris)
+  }, true);
+}
+// Code dans l'adresse (QR code affiché dans Lazuli › Connexions, ou visionneuse PC) : connexion directe, sans rien taper
+{ const sp = new URLSearchParams(location.search), q = sp.get('code');
+  if (q && /^\d{6}$/.test(q)) { sp.delete('code'); try { history.replaceState(null, '', location.pathname + (sp.toString() ? '?' + sp : '') + location.hash); } catch {}
+    addEventListener('load', () => setTimeout(() => { if (!$('#ncode') || $('#netf').hidden) return; $('#ncode').value = fmt(q); LS.set('lz-code', q); netConnect(q); }, 300)); } }
 boot();
 if ('serviceWorker' in navigator && isSecureContext && !LAN) navigator.serviceWorker.register('sw.js').catch(() => {});

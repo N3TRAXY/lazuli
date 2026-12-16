@@ -122,3 +122,9 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 .pvf{display:block;margin-bottom:12px}.pvf small{display:block;margin-bottom:4px}.pvf input,.pvf select,.pvf textarea{width:100%;max-width:none;box-sizing:border-box}
 .pvf textarea{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;resize:vertical}
 .pvpw{display:flex;gap:8px}.pvpw input{flex:1}
+.pwsheet #clipq{width:100%;box-sizing:border-box;margin:6px 0 8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:#fff;font:15px inherit;font-family:inherit}
+.clipi b{white-space:normal!important;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-weight:500;font-size:14px!important}
+#xferp{padding:6px 2px;color:var(--acc)}
+.lztoast.lznotif{border-radius:14px;text-align:left;max-width:min(92vw,420px);padding:10px 14px;z-index:30}
+.lztoast.lznotif .small{opacity:.85;margin-top:2px}
+#lcur{position:fixed;left:-1px;top:-1px;pointer-events:none;z-index:4;will-change:transform;filter:drop-shadow(0 1px 1px #0008)}

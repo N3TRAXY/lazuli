@@ -1,8 +1,8 @@
 // Lazuli (appli installée) : garde l'appli en cache pour qu'elle s'ouvre tout de suite, même avec un réseau lent.
 // Réseau d'abord pour les fichiers de l'appli (mises à jour immédiates), cache en secours.
 // pc/<version>/… = la vraie interface de Lazuli, copiée depuis le PC par la connexion chiffrée (voir lzpanel.js), gardée par version.
-const V = 'lazuli-v17', PCV = 'lazuli-pcui';
-const FILES = ['./', 'index.html', 'app.js', 'lzsig.js', 'lzpanel.js', 'scrypt.js', 'pwvault.js', 'pcbridge.js', 'pcmobile.css', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
+const V = 'lazuli-v20', PCV = 'lazuli-pcui';
+const FILES = ['./', 'index.html', 'app.js', 'lzsig.js', 'lzpanel.js', 'scrypt.js', 'pwvault.js', 'share.js', 'lznotif.js', 'pcbridge.js', 'pcmobile.css', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k !== V && k !== PCV).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const SCOPE = new URL(self.registration.scope).pathname;
@@ -31,4 +31,20 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   if (u.pathname.startsWith(SCOPE + 'pc/')) return e.respondWith(pcFile(e.request, u.pathname.slice(SCOPE.length + 3)));
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+});
+// Notifications du PC (Web Push, envoyées par Lazuli lui-même, contenu chiffré de bout en bout) :
+// appli ouverte et visible = petit bandeau dans l'appli ; sinon vraie notification du téléphone.
+self.addEventListener('push', e => {
+  let n = null; try { n = e.data && e.data.json(); } catch {}
+  if (!n || typeof n !== 'object') return;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const vis = wins.filter(w => w.visibilityState === 'visible');
+    if (vis.length) { for (const w of vis) w.postMessage({ t: 'notif', n }); return; }
+    await self.registration.showNotification(String(n.t || 'Lazuli').slice(0, 90), { body: String(n.b || '').slice(0, 160) + (n.pc ? (n.b ? '\n' : '') + '💻 ' + String(n.pc).slice(0, 30) : ''), tag: 'lz-' + String(n.id || Date.now()), icon: 'icon-192.png', badge: 'icon-192.png', timestamp: +n.ts || Date.now(), data: { c: n.c } });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => { const w = l.find(x => !new URL(x.url).pathname.startsWith(SCOPE + 'pc/')); return w ? w.focus() : self.clients.openWindow(SCOPE + '?app'); }));
 });

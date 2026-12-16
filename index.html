@@ -23,7 +23,7 @@
       <label class="set col"><span>Code du PC</span><input id="ncode" inputmode="numeric" placeholder="123 456" maxlength="7" autocomplete="off" enterkeyhint="go"></label>
       <button class="btn p big" id="ngo" type="submit">Se connecter</button>
     </form>
-    <p class="muted small" id="nhint">Le code est sur le PC, dans <b>Lazuli › Connexions</b> (« Accès depuis internet » doit être activé). La 1re fois, accepte la demande sur le PC.</p>
+    <p class="muted small" id="nhint">Le code est sur le PC, dans <b>Lazuli › Connexions</b> (« Autoriser les connexions » doit être activé). La 1re fois, accepte la demande sur le PC.</p>
   </section>
   <section id="recent" class="card" hidden><h2>PC récents</h2><div id="rlist"></div></section>
   <section id="pvc" class="card" hidden><h2>🔑 Mots de passe</h2><p class="muted small" id="pvcs"></p><button class="btn p" id="pvopen" style="width:100%">Ouvrir mes mots de passe</button></section>
@@ -60,6 +60,8 @@
     <button data-a="scr">🖥<small>Écran</small></button>
     <button data-a="full">⛶<small>Plein écran</small></button>
     <button data-a="pw">🔑<small>Mots de passe</small></button>
+    <button data-a="clip">📋<small>Presse-papiers</small></button>
+    <button data-a="xfer">📁<small>Fichiers</small></button>
 <button data-a="set">⚙<small>Réglages</small></button>
     <button data-a="quit" class="danger">✕<small>Quitter</small></button>
   </nav>
@@ -76,12 +78,28 @@
     <label class="set"><span>Garder l'écran allumé</span><input type="checkbox" class="sw" data-k="awake"></label>
     <label class="set"><span>Clavier auto sur les zones de texte</span><input type="checkbox" class="sw" data-k="autokbd"></label>
     <label class="set"><span>Vibrations</span><input type="checkbox" class="sw" data-k="vibe"></label>
+    <div id="nset"></div>
   </div>
   <div id="pwsheet" class="sheet setsheet pwsheet" hidden>
     <div class="sh-h"><b>Mots de passe</b><span class="muted small">du coffre de ce PC</span></div>
     <input id="pwq" type="search" placeholder="Rechercher un site, un identifiant…" autocomplete="off" autocapitalize="off" spellcheck="false">
     <div id="pwl"></div>
-  </div>  <div id="keys" class="sheet" hidden>
+  </div>
+  <div id="clipsheet" class="sheet setsheet pwsheet" hidden>
+    <div class="sh-h"><b>Presse-papiers</b><span class="muted small">ce qui a été copié sur le PC</span></div>
+    <button id="clipsend" class="btn p" style="width:100%;margin:6px 0">Envoyer mon presse-papiers au PC</button>
+    <input id="clipq" type="search" placeholder="Rechercher dans l'historique…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="clipl"></div>
+  </div>
+  <div id="xfersheet" class="sheet setsheet pwsheet" hidden>
+    <div class="sh-h"><b>Fichiers</b><span class="muted small">entre ce téléphone et le PC</span></div>
+    <button id="xferpick" class="btn p" style="width:100%;margin:6px 0">Envoyer des fichiers au PC</button>
+    <input id="xferin" type="file" multiple hidden>
+    <p id="xferp" class="muted small" hidden></p>
+    <p class="muted small" style="margin:8px 0 0">Proposés par le PC :</p>
+    <div id="xferl"></div>
+  </div>
+  <div id="keys" class="sheet" hidden>
     <div class="mods"><button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Maj</button><button data-mod="win">Win</button></div>
     <div class="grid">
       <button data-k="esc">Échap</button><button data-k="tab">Tab</button><button data-k="enter">Entrée</button><button data-k="back">⌫</button>
@@ -99,4 +117,6 @@
 <script src="lzpanel.js"></script>
 <script src="scrypt.js"></script>
 <script src="pwvault.js"></script>
+<script src="share.js"></script>
+<script src="lznotif.js"></script>
 </body></html>

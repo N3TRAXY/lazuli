@@ -110,7 +110,7 @@
       await s.open();
       const me = await LZ.ecdhNew(); s.send(dst, { lz: 'hello', v: 2, pub: me.pub });
       let m = await get(12000);
-      if (m.lz === 'gone') throw new Error('PC injoignable (éteint, ou Lazuli fermé ?).');
+      if (m.lz === 'gone') throw new Error('Le PC ne répond pas. Sur le PC : Lazuli doit être ouvert, et dans Connexions, « Autoriser les connexions à ce PC » doit être activé.');
       if (m.lz === 'err') throw new Error(m.msg || 'Refusé par le PC.');
       if (m.lz !== 'chal') throw new Error('Réponse inattendue du PC.');
       const ctx = m.nonce + '|' + me.pub + '|' + m.pub, k = await LZ.ecdhKey(me, m.pub, 'lz2|' + ctx);
@@ -184,11 +184,47 @@
   const TNAME = { login: 'Identifiant', card: 'Carte', note: 'Note', identity: 'Identité', wifi: 'Wi-Fi', passkey: 'Clé d\'accès' };
   const toast = t => { const d = document.createElement('div'); d.className = 'lztoast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2400); };
   const ago = t => { if (!t) return 'jamais'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
+  // Copie : un secret est effacé du presse-papiers après 30 s. Le navigateur ne laisse toucher au presse-papiers que si la page
+  // est au premier plan : si l'appli est en arrière-plan à ce moment-là, l'effacement se fait dès qu'on y revient (dans les 10 min).
+  let clipV = null, clipAt = 0, clipT = null;
+  async function clipClear() {
+    if (clipV == null || !document.hasFocus()) return;
+    const v = clipV, fresh = Date.now() - clipAt < 10 * 60e3; clipV = null; clearTimeout(clipT);
+    if (!fresh) return;
+    let cur = null; try { cur = await navigator.clipboard.readText(); } catch { cur = v; } // lecture refusée : on efface quand même (prévenu au moment de la copie)
+    if (cur === v) try { await navigator.clipboard.writeText(''); } catch { clipV = v; }
+  }
   async function copy(v, secret) {
     try { await navigator.clipboard.writeText(v); } catch { return toast('Copie impossible.'); }
+    try { navigator.vibrate?.(15); } catch {}
     toast(secret ? 'Copié (effacé dans 30 s).' : 'Copié.');
-    if (secret) setTimeout(async () => { try { if (document.hasFocus() && await navigator.clipboard.readText() === v) await navigator.clipboard.writeText(''); } catch {} }, 30000);
+    clearTimeout(clipT); clipV = secret ? v : null;
+    if (secret) { clipAt = Date.now(); clipT = setTimeout(clipClear, 30000); }
   }
+  // ---------- Remplissage automatique Android (appli native, dossier android/) ----------
+  // Une page web ne peut pas être un service de remplissage Android : l'appli native « Lazuli Remplissage » s'en charge.
+  // Elle reçoit ici, une seule fois, de quoi se synchroniser seule avec le PC : le coffre (déjà chiffré) et le jeton de l'appareil de
+  // confiance. Le tout est re-chiffré avec la clé du coffre (AES-256-GCM, données associées « lazuli-android-v1 ») : sans le mot de
+  // passe principal, le fichier est illisible, même s'il traîne dans les téléchargements.
+  async function androidPack() {
+    const rec = trusted(), f = blobF();
+    if (!K || !f || !rec?.trust) throw new Error('Ouvre le coffre et relie ce téléphone à ton PC (appareil de confiance) d\'abord.');
+    const plain = JSON.stringify({ v: 1, kind: 'lazuli-android', made: Date.now(), dev: devId(), name: devName(), pc: { code: rec.code, name: st.pcName || rec.name || 'PC', trust: rec.trust }, blob: st.blob });
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const all = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode('lazuli-android-v1') }, await aesKey(K, 'encrypt'), enc.encode(plain)));
+    return JSON.stringify({ v: 1, kind: 'lazuli-android', kdf: f.kdf || { N: 65536, r: 8, p: 1 }, salt: f.salt, iv: b64(iv), tag: b64(all.slice(-16)), ct: b64(all.slice(0, -16)) });
+  }
+  async function androidSend() {
+    if (!confirm('Envoyer le coffre à l\'appli Android « Lazuli Remplissage » ?\n\nLe fichier est chiffré par ton mot de passe principal. Dans le menu de partage, choisis « Lazuli Remplissage » (ou enregistre le fichier, puis ouvre-le depuis l\'appli).')) return;
+    const file = new File([await androidPack()], 'lazuli-android.txt', { type: 'text/plain' });
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Lazuli Remplissage' }); return; } }
+    catch (e) { if (e?.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60e3); toast('Fichier enregistré : ouvre-le depuis l\'appli Lazuli Remplissage.');
+  }
+  { const s = document.createElement('style'); s.textContent = '.pvrw{display:flex;align-items:stretch;gap:4px}.pvrw .pvi{flex:1;min-width:0}.pvqk{flex:none;min-width:44px;border:0;border-radius:10px;background:rgba(127,127,127,.12);font-size:18px;cursor:pointer}.pvqk:active{transform:scale(.94)}.pvand{text-align:center;margin:14px 0}'; document.head.append(s); }
+  window.addEventListener('focus', () => { if (clipV != null && Date.now() - clipAt >= 30000) clipClear(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && clipV != null && Date.now() - clipAt >= 30000) setTimeout(clipClear, 300); });
   const root = document.createElement('main'); root.id = 'pv'; root.className = 'page pv'; root.hidden = true; document.body.append(root);
   let totpT = null;
   function statusLine() {
@@ -206,7 +242,7 @@
     if (!f) { // pas encore de coffre sur le téléphone
       const rec = trusted();
       root.innerHTML = head('Mots de passe') + (rec
-        ? `<section class="card"><h2>Récupérer le coffre de ${E(rec.name || 'ton PC')}</h2><p class="muted small">Le coffre de Lazuli sur ton PC est copié sur ce téléphone, chiffré. Ensuite il marche même sans le PC, et les deux restent synchronisés.<br>Lazuli doit être ouvert sur le PC, avec « Accès depuis internet » activé.</p>
+        ? `<section class="card"><h2>Récupérer le coffre de ${E(rec.name || 'ton PC')}</h2><p class="muted small">Le coffre de Lazuli sur ton PC est copié sur ce téléphone, chiffré. Ensuite il marche même sans le PC, et les deux restent synchronisés.<br>Lazuli doit être ouvert sur le PC, avec « Autoriser les connexions à ce PC » activé (onglet Connexions).</p>
            <form id="pvset"><input type="password" id="pvpw" placeholder="Mot de passe principal du coffre" autocomplete="current-password" style="max-width:100%;width:100%;box-sizing:border-box"><button class="btn p big" id="pvgo">Récupérer le coffre</button></form></section>`
         : `<section class="card"><h2>Relie d'abord ce téléphone à ton PC</h2><p class="muted small">1. Connecte-toi une fois à ton PC avec son code (écran d'accueil).<br>2. Sur le PC, accepte la demande et choisis <b>« Toujours accepter cet appareil »</b>.<br>3. Reviens ici : le coffre du PC pourra être copié sur ce téléphone.</p></section>`);
       return;
@@ -218,14 +254,17 @@
     const e = view.id && D.entries.find(x => x.id === view.id);
     if (view.mode === 'edit') return drawEdit(e, head);
     if (view.mode === 'item' && e) return drawItem(e, head);
-    root.innerHTML = head('Mots de passe') + `<div class="pvbar"><input type="search" id="pvq" placeholder="Rechercher…" value="${E(view.q)}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn p" data-a="new">＋</button></div><div id="pvl"></div>`;
+    root.innerHTML = head('Mots de passe') + `<div class="pvbar"><input type="search" id="pvq" placeholder="Rechercher…" value="${E(view.q)}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn p" data-a="new">＋</button></div><div id="pvl"></div>`
+      + (/Android/i.test(navigator.userAgent) && trusted() ? '<p class="pvand"><button class="btn" data-a="android">📲 Remplissage automatique Android…</button></p>' : '');
     drawList();
   }
   function drawList() {
     const q = view.q.trim().toLowerCase();
     const l = D.entries.filter(e => !q || [e.site, e.user, e.url].join(' ').toLowerCase().includes(q))
       .sort((a, b) => (!!b.fav - !!a.fav) || String(a.site || '').localeCompare(String(b.site || ''), 'fr'));
-    $('#pvl').innerHTML = l.length ? l.slice(0, 300).map(e => `<button class="pvi" data-id="${E(e.id)}"><span class="pvic">${ICO[e.type] || '🔑'}</span><span><b>${E(e.site || '(sans nom)')}${e.fav ? ' ★' : ''}</b><small class="muted">${E(e.user || (e.type === 'card' && e.card?.number ? '•••• ' + String(e.card.number).replace(/\D/g, '').slice(-4) : TNAME[e.type] || ''))}</small></span></button>`).join('')
+    // copie rapide en un toucher : 👤 identifiant, 🔑 mot de passe (effacé du presse-papiers après 30 s)
+    const quick = e => `${e.user ? `<button class="pvqk" data-a="qcopy" data-id="${E(e.id)}" data-f="user" aria-label="Copier l'identifiant">👤</button>` : ''}${e.pass ? `<button class="pvqk" data-a="qcopy" data-id="${E(e.id)}" data-f="pass" aria-label="Copier le mot de passe">🔑</button>` : ''}`;
+    $('#pvl').innerHTML = l.length ? l.slice(0, 300).map(e => `<div class="pvrw"><button class="pvi" data-id="${E(e.id)}"><span class="pvic">${ICO[e.type] || '🔑'}</span><span><b>${E(e.site || '(sans nom)')}${e.fav ? ' ★' : ''}</b><small class="muted">${E(e.user || (e.type === 'card' && e.card?.number ? '•••• ' + String(e.card.number).replace(/\D/g, '').slice(-4) : TNAME[e.type] || ''))}</small></span></button>${quick(e)}</div>`).join('')
       : `<p class="muted pvmsg">${D.entries.length ? 'Rien ne correspond.' : 'Le coffre est vide. Touche ＋ pour ajouter un mot de passe.'}</p>`;
   }
   function row(label, value, f, secret) {
@@ -295,6 +334,8 @@
       case 'new': view = { mode: 'edit', id: null, q: view.q }; return draw();
       case 'edit': view = { mode: 'edit', id: view.id, q: view.q }; return draw();
       case 'gen': $('#pvpass').value = gen(20); return;
+      case 'qcopy': { const x = D?.entries.find(y => y.id === b.dataset.id), v = x && (b.dataset.f === 'pass' ? x.pass : x.user); if (v) copy(String(v), b.dataset.f === 'pass'); return; }
+      case 'android': try { await androidSend(); } catch (x) { toast(x.message); } return;
       case 'eye': { const s = b.parentElement.querySelector('.pvv'); s.textContent = s.textContent.startsWith('•') ? s.dataset.v : '••••••••••'; return; }
       case 'copy': { const s = b.parentElement.querySelector('.pvv'); if (s?.dataset.v) copy(s.dataset.v, b.dataset.s || b.dataset.f === 'totp' || b.dataset.f === 'pass'); return; }
       case 'fav': if (e) { e.fav = !e.fav; e.updated = Date.now(); await changed(); draw(); } return;
@@ -317,5 +358,5 @@
   $('#pvopen')?.addEventListener('click', () => window.lzVault.open());
   // au démarrage : la carte, puis une synchro discrète si un PC de confiance existe
   load().then(() => { drawHome(); if (blobF() && trusted()) sched(1500); }).catch(() => {});
-  if (location.search.includes('pvtest')) window.__pv = { merge, encBlob, decBlob, derive, clean, get st() { return st; }, get D() { return D; }, sync, unlock, lock, gen, parseTotp, totp, changed };
+  if (location.search.includes('pvtest')) window.__pv = { merge, encBlob, decBlob, derive, clean, get st() { return st; }, get D() { return D; }, sync, unlock, lock, gen, parseTotp, totp, changed, androidPack };
 })();
