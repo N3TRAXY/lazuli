@@ -1,20 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" >
-  <defs>
-    <linearGradient id="l2t" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#121a3d"/><stop offset="1" stop-color="#070a1a"/>
-    </linearGradient>
-  </defs>
-  <rect x="0" y="0" width="64" height="64" rx="14" fill="url(#l2t)"/>
-  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="13.25" fill="none" stroke="#2b5cff" stroke-opacity=".35" stroke-width="1.5"/>
-  <defs>
-    <linearGradient id="l2a" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#6f8fff"/><stop offset="1" stop-color="#2b5cff"/>
-    </linearGradient>
-    <linearGradient id="l2b" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#1f3fbf"/><stop offset="1" stop-color="#2b5cff"/>
-    </linearGradient>
-  </defs>
-  <polygon points="13,8 27,8 27,40 13,54" fill="url(#l2a)"/>
-  <polygon points="16.5,56 30.5,42 53,42 53,56" fill="url(#l2b)"/>
-  <path d="M44 11 L46 19 L54 21 L46 23 L44 31 L42 23 L34 21 L42 19 Z" fill="#ffd978"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7f9dff"/><stop offset=".45" stop-color="#2b5cff"/><stop offset="1" stop-color="#1431a8"/></linearGradient></defs>
+  <path d="M20 2H44L62 20V44L44 62H20L2 44V20Z" fill="url(#g)"/>
+  <path d="M20 2H44L32 16ZM62 20V44L48 32Z" fill="#fff" fill-opacity=".16"/><path d="M20 62H44L32 48ZM2 20V44L16 32Z" fill="#000" fill-opacity=".14"/>
+  <path d="M21 13H32V39H48L41 50H21Z" fill="#fff"/></svg>
