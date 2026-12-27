@@ -86,10 +86,10 @@
     H.code ||= LS.get('lz-hcode') || newCode();
     const s = H.s = new LZ.Sig('lazuli2-' + H.code);
     s.onmsg = (src, d) => onHost(src, d).catch(() => {});
-    s.onclose = why => { if (H.s !== s || !H.on) return; H.s = null; hst('Relais perdu, nouvelle tentative…'); setTimeout(hostOpen, Math.min(30000, 2000 * ++H.retry)); };
+    s.onclose = why => { if (H.s !== s || !H.on) return; H.s = null; hst('Relais perdu, nouvelle tentative…'); clearTimeout(H.rt); H.rt = setTimeout(hostOpen, Math.min(30000, 2000 * ++H.retry)); };
     try { await s.open(); }
     catch (e) {
-      if (/déjà utilisé/.test(e.message)) { H.code = newCode(); LS.set('lz-hcode', H.code); drawCode(); return hostOpen(); } // code pris par un autre appareil : on en tire un autre
+      if (/déjà utilisé/.test(e.message)) { if (!H.on) return; clearTimeout(H.rt); /* onclose a déjà prévu une relance : une seule suffit */ H.code = newCode(); LS.set('lz-hcode', H.code); drawCode(); return hostOpen(); } // code pris par un autre appareil : on en tire un autre
       return; // onclose relance
     }
     H.retry = 0; LS.set('lz-hcode', H.code); drawCode();

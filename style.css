@@ -128,3 +128,6 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{transform:transla
 .lztoast.lznotif{border-radius:14px;text-align:left;max-width:min(92vw,420px);padding:10px 14px;z-index:30}
 .lztoast.lznotif .small{opacity:.85;margin-top:2px}
 #lcur{position:fixed;left:-1px;top:-1px;pointer-events:none;z-index:4;will-change:transform;filter:drop-shadow(0 1px 1px #0008)}
+
+/* écran d'un téléphone Android : pas de son, d'écrans multiples, de mots de passe du PC ni de fichiers */
+.lz-droid #bar [data-a=snd],.lz-droid #bar [data-a=scr],.lz-droid #bar [data-a=pw],.lz-droid #bar [data-a=clip],.lz-droid #bar [data-a=xfer]{display:none}

@@ -11,22 +11,22 @@
   const ICO = { lien: '🔗', mail: '✉️', couleur: '🎨', texte: '📝', image: '🖼' };
 
   // ---------- Presse-papiers ----------
-  let clipItems = [];
-  window.clipLoad = async () => {
-    const L = $('#clipl'); L.innerHTML = '<p class="muted pwmsg">Chargement…</p>';
-    let r; try { r = await rpc('clipHist'); } catch (e) { L.innerHTML = `<p class="muted pwmsg">${E(e.message)}</p>`; return; }
+  let clipItems = [], clipN = 0, clipT = null;
+  window.clipLoad = async typed => { // la recherche se fait sur le PC, dans TOUT l'historique
+    const L = $('#clipl'), q = $('#clipq').value.trim(); if (!typed) L.innerHTML = '<p class="muted pwmsg">Chargement…</p>';
+    let r; try { r = await rpc('clipHist', q); if (q !== $('#clipq').value.trim()) return; } catch (e) { L.innerHTML = `<p class="muted pwmsg">${E(e.message)}</p>`; return; }
     if (!r || r.error) { L.innerHTML = `<p class="muted pwmsg">${E(r?.error || 'Lazuli sur le PC n\'est pas à jour : redémarre-le.')}</p>`; return; }
     if (!r.on) { L.innerHTML = '<p class="muted pwmsg">L\'historique du presse-papiers est coupé sur le PC (Lazuli › Presse-papiers).</p>'; return; }
-    clipItems = r.items || []; clipDraw();
+    clipItems = r.items || []; clipN = r.total || clipItems.length; clipDraw();
   };
   function clipDraw() {
     const q = $('#clipq').value.trim().toLowerCase();
     const l = clipItems.filter(x => !q || (x.t || '').toLowerCase().includes(q));
     $('#clipl').innerHTML = l.length ? l.map(x => `<div class="pwi clipi" data-id="${E(x.id)}"><div><b>${ICO[x.kind] || '📝'} ${x.t != null ? E(x.t.slice(0, 140)) : `Image ${x.w}×${x.h}`}</b>${x.pin ? '<span>📌</span>' : ''}</div><div class="muted">${ago(x.at)}</div>
-      <div class="pwa">${x.t != null ? '<button data-do="copy">Copier ici</button>' : ''}<button data-do="pc">Remettre sur le PC</button></div></div>`).join('')
-      : `<p class="muted pwmsg">${clipItems.length ? 'Rien ne correspond.' : 'Rien de copié sur le PC pour l\'instant.'}</p>`;
+      <div class="pwa">${x.t != null ? '<button data-do="copy">Copier ici</button>' : ''}<button data-do="pc">Remettre sur le PC</button></div></div>`)  .join('') + (clipN > clipItems.length ? `<p class="muted pwmsg">Les ${clipItems.length} plus récents sur ${clipN} : précise la recherche pour voir les autres.</p>` : '')
+      : `<p class="muted pwmsg">${clipItems.length || q ? 'Rien ne correspond.' : 'Rien de copié sur le PC pour l\'instant.'}</p>`;
   }
-  $('#clipq').addEventListener('input', clipDraw);
+  $('#clipq').addEventListener('input', () => { clipDraw(); clearTimeout(clipT); clipT = setTimeout(() => window.clipLoad(true), 300); });
   $('#clipsend').onclick = async () => { // presse-papiers du téléphone → PC
     let t = ''; try { t = await navigator.clipboard.readText(); } catch {}
     if (!t) t = prompt('Texte à envoyer au PC (colle-le ici) :') || '';
@@ -43,7 +43,8 @@
   });
 
   // ---------- Fichiers ----------
-  let busy = false;
+  let busy = false, halt = false; const MAXGET = 700 * 1048576; // au-delà, la mémoire du téléphone ne suit plus
+  $('#xferp').addEventListener('click', () => { if (busy) { halt = true; T('Arrêt…'); } });
   window.xferLoad = async () => {
     const L = $('#xferl'); L.innerHTML = '<p class="muted pwmsg">Chargement…</p>';
     let l; try { l = await rpc('xferList'); } catch (e) { L.innerHTML = `<p class="muted pwmsg">${E(e.message)}</p>`; return; }
@@ -51,13 +52,15 @@
     L.innerHTML = l.length ? l.map(x => `<div class="pwi"><div><b>📄 ${E(x.name)}</b><span class="muted">${size(x.size)}</span></div><div class="pwa"><button data-get="${E(x.id)}" data-name="${E(x.name)}" data-size="${x.size}">Télécharger</button></div></div>`).join('')
       : '<p class="muted pwmsg">Le PC ne propose aucun fichier. Sur le PC : Lazuli › Connexions › « Envoyer au téléphone », glisse tes fichiers dedans.</p>';
   };
-  const prog = (t, p) => { const d = $('#xferp'); d.hidden = !t; d.textContent = t ? `${t} ${Math.round(p * 100)} %` : ''; };
+  const prog = (t, p) => { const d = $('#xferp'); d.hidden = !t; d.textContent = t ? `${t} ${Math.round(p * 100)} % — toucher ici pour annuler` : ''; };
   $('#xferl').addEventListener('click', async ev => {
-    const b = ev.target.closest('button[data-get]'); if (!b || busy) return;
-    busy = true; b.disabled = true; const parts = []; const sz = +b.dataset.size;
+    const b = ev.target.closest('button[data-get]'); if (!b) return; if (busy) return T('Un transfert est déjà en cours : attends la fin ou annule-le.');
+    if (+b.dataset.size > MAXGET) return T('Trop gros pour ce téléphone (700 Mo au plus).');
+    busy = true; halt = false; b.disabled = true; const parts = []; const sz = +b.dataset.size;
     try {
       let i = 0, n = 1;
       do {
+        if (halt) throw new Error('Réception annulée.');
         const r = await rpc('xferGet', b.dataset.get, i); if (!r || r.error) throw new Error(r?.error || 'Échec.');
         n = r.n; const s = atob(r.b64), u = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); parts.push(u);
         prog('Réception…', (i + 1) / n);
@@ -70,14 +73,16 @@
   });
   $('#xferpick').onclick = () => $('#xferin').click();
   $('#xferin').addEventListener('change', async () => {
-    const files = [...$('#xferin').files]; $('#xferin').value = ''; if (!files.length || busy) return;
-    busy = true; let ok = 0;
+    const files = [...$('#xferin').files]; $('#xferin').value = ''; if (!files.length) return; if (busy) return T('Un transfert est déjà en cours : attends la fin ou annule-le.');
+    busy = true; halt = false; let ok = 0; const no = [];
     try {
       for (const f of files) {
-        const s = await rpc('xferStart', f.name, f.size); if (!s || s.error) throw new Error(s?.error || 'Refusé par le PC.');
+        if (halt) break;
+        const s = await rpc('xferStart', f.name, f.size); if (!s || s.error) { no.push(`${f.name} (${s?.error || 'refusé par le PC'})`); continue; } // les autres partent quand même
         const C = Math.min(s.chunk || 65536, 65536); // petits morceaux : la connexion du téléphone les accepte toujours
         try {
           for (let pos = 0; pos < f.size; pos += C) {
+            if (halt) throw new Error('Envoi annulé.');
             const u = new Uint8Array(await f.slice(pos, pos + C).arrayBuffer()); let bin = ''; for (let k = 0; k < u.length; k += 8192) bin += String.fromCharCode.apply(null, u.subarray(k, k + 8192));
             const r = await rpc('xferPut', s.id, btoa(bin)); if (!r || r.error) throw new Error(r?.error || 'Échec.');
             prog(`Envoi de ${f.name}…`, Math.min(1, (pos + C) / f.size));
@@ -85,7 +90,9 @@
           const e = await rpc('xferEnd', s.id); if (!e || e.error) throw new Error(e?.error || 'Échec.'); ok++;
         } catch (err) { rpc('xferEnd', s.id, true).catch(() => {}); throw err; }
       }
+      if (halt) return T(`Envoi arrêté : ${ok} sur ${files.length} envoyé(s).`);
+      if (no.length) return alert(`${ok} fichier(s) envoyé(s), ${no.length} refusé(s) :\n${no.join('\n')}`);
       T(ok > 1 ? `${ok} fichiers envoyés au PC (Téléchargements › Lazuli).` : 'Envoyé au PC (Téléchargements › Lazuli).');
-    } catch (e) { T(e.message || 'Échec.'); } finally { prog(); busy = false; }
+    } catch (e) { T((e.message || 'Échec.') + (files.length > 1 ? ` ${ok} sur ${files.length} envoyé(s).` : '')); } finally { prog(); busy = false; }
   });
 })();

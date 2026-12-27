@@ -86,10 +86,11 @@ async function makeOffer(ice) {
     ch = pc.createDataChannel('in', { ordered: true });
     ch.onopen = () => window.lzApp?.sync(); // image envoyée seulement sur l'onglet Écran
     ch.onmessage = onDc; // réponses du PC
-    chu = pc.createDataChannel('ui', { ordered: true }); chu.onmessage = onDc; // interface de Lazuli (gros envois à part, la souris reste rapide)
+    chu = pc.createDataChannel('ui', { ordered: true }); chu.onmessage = onDc;
+    pc.ondatachannel = e => window.lzScr?.(e.channel); // écran d'un téléphone Android (lzscr.js) // interface de Lazuli (gros envois à part, la souris reste rapide)
     const v = $('#v'), ms = new MediaStream();
     pc.ontrack = e => { ms.addTrack(e.track); v.srcObject = ms; try { e.receiver.jitterBufferTarget = 0; } catch {} try { e.receiver.playoutDelayHint = 0; } catch {} };
-    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState) && (!$('#sess').hidden || !$('#app').hidden)) leave('La connexion a été perdue.'); }; // avant la session : géré par la connexion elle-même
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc?.connectionState) && (!$('#sess').hidden || !$('#app').hidden)) { const n = NET; leave('La connexion a été perdue.').then(() => { if (n && n.re) relink(n.code); }); } }; // avant la session : géré par la connexion elle-même
     const off = await pc.createOffer();
     // départ net tout de suite (sinon WebRTC commence très bas et l'image reste floue quelques secondes)
     const h = prefs.quality === 'auto' ? ad.h : { eco: 720, std: 1080, hd: 1440, max: 2160 }[prefs.quality];
@@ -306,8 +307,8 @@ async function pwLoad() {
 }
 function pwDraw() {
   const q = $('#pwq').value.trim().toLowerCase();
-  const l = (q ? pwItems.filter(e => (e.site + ' ' + e.user + ' ' + e.sub).toLowerCase().includes(q)) : pwItems).slice(0, 80);
-  $('#pwl').innerHTML = l.length ? l.map(e => `<div class="pwi" data-id="${pwEsc(e.id)}"><div><b>${PWICO[e.type] || '🔑'} ${pwEsc(e.site || '(sans nom)')}${e.fav ? ' ★' : ''}</b></div><div class="muted">${pwEsc(e.user || e.sub || '')}</div>${pwOpen === e.id ? pwActs(e) : ''}</div>`).join('')
+  const al = q ? pwItems.filter(e => (e.site + ' ' + e.user + ' ' + e.sub).toLowerCase().includes(q)) : pwItems, l = al.slice(0, 80);
+  $('#pwl').innerHTML = l.length ? l.map(e => `<div class="pwi" data-id="${pwEsc(e.id)}"><div><b>${PWICO[e.type] || '🔑'} ${pwEsc(e.site || '(sans nom)')}${e.fav ? ' ★' : ''}</b></div><div class="muted">${pwEsc(e.user || e.sub || '')}</div>${pwOpen === e.id ? pwActs(e) : ''}</div>`).join('') + (al.length > l.length ? `<p class="muted pwmsg">${l.length} sur ${al.length} : précise la recherche pour voir les autres.</p>` : '')
     : `<p class="muted pwmsg">${pwItems.length ? 'Rien ne correspond.' : 'Le coffre est vide.'}</p>`;
 }
 function pwActs(e) {
@@ -389,7 +390,20 @@ $('#rlist').addEventListener('click', e => {
   if (b.dataset.del != null) { const p = l[+b.dataset.del]; if (p && confirm(`Oublier « ${p.name || fmt(p.code)} » sur ce téléphone ?`)) { LS.set('lz-pcs', JSON.stringify(l.filter(x => x !== p))); drawNet(); } return; }
   const p = l[+b.dataset.i]; if (p) { $('#ncode').value = fmt(p.code); LS.set('lz-code', p.code); netConnect(p.code); }
 });
-async function netConnect(code) {
+// Coupure réseau (Wi-Fi qui saute, passage en 4G) avec un PC de confiance : reconnexion toute seule, 3 essais. Jamais si quelqu'un a coupé exprès.
+let relT = 0;
+async function relink(code) {
+  const my = ++relT;
+  for (const [i, s] of [2, 5, 12].entries()) {
+    msg(`<h2>Connexion perdue</h2><p class="muted">Reconnexion automatique, essai ${i + 1} sur 3…</p><button class="btn big" id="relx">Annuler</button>`);
+    $('#relx').onclick = () => { relT++; $('#msg').hidden = true; };
+    await new Promise(r => setTimeout(r, s * 1000)); if (my !== relT || pc) return;
+    await netConnect(code, true); if (my !== relT || pc) return;
+  }
+  msg('<h2>Connexion perdue</h2><p class="muted">Le PC ne répond plus. Touche-le dans la liste pour réessayer.</p>');
+}
+async function netConnect(code, auto) {
+  if (!auto) relT++;
   const btn = $('#ngo'), st = t => { btn.textContent = t; };
   if (btn.disabled) return; btn.disabled = true; $('#msg').hidden = true;
   const rec = pcs().find(p => p.code === code) || { code }, dst = 'lazuli2-' + code;
@@ -430,7 +444,7 @@ async function netConnect(code) {
     const ok = await new Promise(r => { const t = setTimeout(() => r(false), 20000); const f = () => { const c = pc?.connectionState; if (c === 'connected') { clearTimeout(t); r(true); } else if (c === 'failed' || c === 'closed' || !pc) { clearTimeout(t); r(false); } }; pc.addEventListener('connectionstatechange', f); f(); });
     if (!ok) throw new Error(NOLINK);
     linked = true;
-    NET = { code }; hello = { pc: clip(a.pc), screens: Array.isArray(a.screens) ? a.screens : [] }; prefs.screen = String(a.screen || '');
+    NET = { code, re: !!(a.re && rec.trust) }; hello = { pc: clip(a.pc), screens: Array.isArray(a.screens) ? a.screens : [] }; prefs.screen = String(a.screen || '');
     Object.assign(rec, { name: clip(a.pc) || rec.name, last: Date.now(), screen: prefs.screen }); if (a.trust) rec.trust = a.trust;
     savePc(rec); $('#pc').textContent = hello.pc;
     enterSession();

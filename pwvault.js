@@ -75,21 +75,32 @@
   const keep = () => kset('pv', st);
   const blobF = () => { try { return st.blob ? JSON.parse(st.blob) : null; } catch { return null; } };
   async function persist() { const f = blobF(); st.blob = await encBlob(D, K, f.salt, f.kdf); await keep(); }
-  function touch() { clearTimeout(lockT); if (K) lockT = setTimeout(lock, AUTOLOCK); }
+  let used = 0; // dernière utilisation : le téléphone gèle les minuteurs en arrière-plan, on revérifie au retour
+  function touch() { clearTimeout(lockT); used = Date.now(); if (K) lockT = setTimeout(lock, AUTOLOCK); }
   function lock() { K = null; D = null; clearTimeout(lockT); view = { mode: 'list', id: null, q: '' }; if (!$('#pv').hidden) draw(); }
-  document.addEventListener('visibilitychange', () => { if (document.hidden && K) { clearTimeout(lockT); lockT = setTimeout(lock, 60e3); } else touch(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && K) { clearTimeout(lockT); used = Date.now(); lockT = setTimeout(lock, 60e3); } else if (K && Date.now() - used > 60e3) lock(); else touch(); });
 
   async function unlock(pw) {
     const f = blobF(); if (!f) throw new Error('Pas de coffre sur ce téléphone.');
-    let k; try { k = await derive(pw, f.salt, f.kdf); D = clean(await decBlob(f, k)); } catch { D = null; throw new Error('Mot de passe principal incorrect.'); }
+    let k; try { k = await derive(pw, f.salt, f.kdf); D = clean(await decBlob(f, k)); } catch { D = null; if (!await unlockNew(pw)) throw new Error('Mot de passe principal incorrect.'); sched(300); return; }
     K = k; touch();
     if (st.inbox) { const ib = st.inbox; st.inbox = null; try { await takeRemote(JSON.parse(ib), null); } catch {} await keep(); }
     sched(300);
   }
+  // Le mot de passe principal a changé sur le PC : le coffre reçu (inbox) s'ouvre avec le nouveau.
+  // Verrouillé : il remplace celui du téléphone, sauf si des changements d'ici ne sont pas encore partis. Ouvert (ancien mot de passe) : on fusionne.
+  async function unlockNew(pw) {
+    let f; try { f = JSON.parse(st.inbox || 'null'); } catch {} if (!f?.salt || f.salt === blobF()?.salt) return false;
+    let k, d; try { k = await derive(pw, f.salt, f.kdf); d = clean(await decBlob(f, k)); } catch { return false; }
+    if (!D && st.dirty) throw new Error('Ce téléphone a des changements pas encore envoyés au PC : ouvre d\'abord avec l\'ancien mot de passe, le nouveau sera demandé ensuite.');
+    if (D) { const m = await merge(D, d, st.base || {}); D = { entries: m.entries, tombstones: m.tombstones }; st.base = m.base; }
+    else { D = d; st.base = Object.fromEntries(d.entries.map(e => [e.id, e.updated || 0])); }
+    K = k; st.blob = await encBlob(D, K, f.salt, f.kdf); st.inbox = null; st.note = ''; await keep(); touch(); return true;
+  }
   // fusion d'un coffre venu du PC (format synchro ou vault.pcc : on ne lit que entries et tombstones)
   async function takeRemote(f, pw) {
     if (f.salt !== blobF()?.salt) { // le mot de passe principal a changé sur le PC
-      if (!pw) { st.inbox = JSON.stringify(f); st.note = 'Le mot de passe principal a changé sur le PC : verrouille puis rouvre le coffre avec le nouveau.'; return; }
+      if (!pw) { st.inbox = JSON.stringify(f); st.note = 'Le mot de passe principal a changé sur le PC : tape le nouveau.'; return; }
       const k = await derive(pw, f.salt, f.kdf), remote = clean(await decBlob(f, k));
       const m = await merge(D || { entries: [], tombstones: [] }, remote, st.base || {});
       K = k; D = { entries: m.entries, tombstones: m.tombstones }; st.base = m.base;
@@ -135,7 +146,7 @@
     while (syncing) await syncing.catch(() => {}); // une synchro à la fois ; celle-ci repart après, avec les derniers changements
     syncing = (async () => {
       await load(); const rec = trusted(); if (!rec) throw new Error('Aucun PC de confiance.');
-      st.state = 'sync'; draw();
+      st.state = 'sync'; soft(); const e0 = edits;
       try {
         const r = await talk(rec, first ? null : st.blob || null);
         if (r.error) throw new Error(r.error);
@@ -146,13 +157,14 @@
           K = k; D = d; st.base = Object.fromEntries(D.entries.map(e => [e.id, e.updated || 0])); st.blob = await encBlob(D, K, f.salt, f.kdf); touch();
         } else if (K) await takeRemote(f, null);
         else st.inbox = r.blob; // coffre du téléphone verrouillé : fusion à l'ouverture
-        st.last = Date.now(); st.err = ''; st.pcLocked = !!r.locked; if (!st.inbox) st.note = '';
+        st.last = Date.now(); st.err = ''; st.pcLocked = !!r.locked; if (!st.inbox) { st.note = ''; if (K && edits === e0) st.dirty = false; }
       } catch (e) { st.err = e.message; throw e; }
-      finally { st.state = ''; await keep(); draw(); }
+      finally { st.state = ''; await keep(); soft(); }
     })();
     const me = syncing; try { return await me; } finally { if (syncing === me) syncing = null; }
   }
-  const changed = async () => { await persist(); touch(); sched(1500); };
+  let edits = 0; // changements faits pendant une synchro : elle ne les a pas envoyés
+  const changed = async () => { edits++; st.dirty = true; await persist(); touch(); sched(1500); };
 
   // ---------- Codes 2FA (TOTP) ----------
   function parseTotp(s) {
@@ -215,6 +227,7 @@
     return JSON.stringify({ v: 1, kind: 'lazuli-android', kdf: f.kdf || { N: 65536, r: 8, p: 1 }, salt: f.salt, iv: b64(iv), tag: b64(all.slice(-16)), ct: b64(all.slice(0, -16)) });
   }
   async function androidSend() {
+    if (window.LzNative?.importPack) { LzNative.importPack(await androidPack()); return; } // appli Android Lazuli : copié directement, le téléphone demande le mot de passe principal
     if (!confirm('Envoyer le coffre à l\'appli Android « Lazuli Remplissage » ?\n\nLe fichier est chiffré par ton mot de passe principal. Dans le menu de partage, choisis « Lazuli Remplissage » (ou enregistre le fichier, puis ouvre-le depuis l\'appli).')) return;
     const file = new File([await androidPack()], 'lazuli-android.txt', { type: 'text/plain' });
     try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Lazuli Remplissage' }); return; } }
@@ -236,6 +249,8 @@
     if (st.last) return `✅ Synchronisé avec ${pc} ${ago(st.last)}${st.pcLocked ? ' (coffre verrouillé sur le PC : tes changements y seront ajoutés à son ouverture)' : ''}`;
     return '';
   }
+  // synchro en fond : une fiche en cours de saisie n'est jamais redessinée
+  function soft() { const p = $('#pv .pvst'), a = document.activeElement; if (K && p && (view.mode === 'edit' || (a?.tagName === 'INPUT' && a.closest('#pv')))) { p.innerHTML = statusLine(); if ($('#pvl')) drawList(); return; } draw(); }
   function draw() {
     drawHome(); if (root.hidden) return; clearInterval(totpT); totpT = null;
     const f = blobF(), head = (title, back) => `<header class="pvh">${back ? '<button class="pvb" data-a="back" aria-label="Retour">‹</button>' : '<button class="pvb" data-a="close" aria-label="Fermer">‹</button>'}<b>${title}</b><span>${f && trusted() ? '<button class="pvb" data-a="sync" aria-label="Synchroniser">🔄</button>' : ''}${K ? '<button class="pvb" data-a="lock" aria-label="Verrouiller">🔒</button>' : ''}</span></header><p class="pvst muted small">${statusLine()}</p>`;
@@ -254,7 +269,8 @@
     const e = view.id && D.entries.find(x => x.id === view.id);
     if (view.mode === 'edit') return drawEdit(e, head);
     if (view.mode === 'item' && e) return drawItem(e, head);
-    root.innerHTML = head('Mots de passe') + `<div class="pvbar"><input type="search" id="pvq" placeholder="Rechercher…" value="${E(view.q)}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn p" data-a="new">＋</button></div><div id="pvl"></div>`
+    const nk = (() => { try { const x = JSON.parse(st.inbox || 'null'); return !!x?.salt && x.salt !== f.salt; } catch { return false; } })();
+    root.innerHTML = head('Mots de passe') + (nk ? `<section class="card"><h2>Nouveau mot de passe principal</h2><p class="muted small">Il a changé sur le PC. Tape le nouveau pour reprendre la synchronisation.</p><form id="pvnew"><input type="password" id="pvpw" placeholder="Nouveau mot de passe principal" autocomplete="current-password" style="max-width:100%;width:100%;box-sizing:border-box"><button class="btn p big" id="pvgo">Valider</button></form></section>` : '') + `<div class="pvbar"><input type="search" id="pvq" placeholder="Rechercher…" value="${E(view.q)}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn p" data-a="new">＋</button></div><div id="pvl"></div>`
       + (/Android/i.test(navigator.userAgent) && trusted() ? '<p class="pvand"><button class="btn" data-a="android">📲 Remplissage automatique Android…</button></p>' : '');
     drawList();
   }
@@ -319,7 +335,7 @@
     ev.preventDefault(); touch();
     const b = $('#pvgo'); if (ev.target.id === 'pvedit') return saveEdit();
     const pw = $('#pvpw').value; if (!pw) return; b.disabled = true; const t = b.textContent; b.textContent = ev.target.id === 'pvset' ? 'Récupération…' : 'Ouverture…';
-    try { if (ev.target.id === 'pvset') await sync({ pw }); else await unlock(pw); draw(); }
+    try { if (ev.target.id === 'pvset') await sync({ pw }); else if (ev.target.id === 'pvnew') { if (!await unlockNew(pw)) throw new Error('Ce n\'est pas le nouveau mot de passe principal du PC.'); sched(300); } else await unlock(pw); draw(); }
     catch (e) { toast(e.message); b.disabled = false; b.textContent = t; }
   });
   root.addEventListener('click', async ev => {

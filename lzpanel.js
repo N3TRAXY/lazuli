@@ -12,6 +12,7 @@
     if (m[0] === 'rpcr' || m[0] === 'apir') {
       const w = wait.get(m[1]); if (!w) return; wait.delete(m[1]); clearTimeout(w.t);
       if (m[0] === 'rpcr') w.ok(m[2]); else if (m[2]) w.ok(m[3]); else w.ko(new Error(m[3] || 'Erreur'));
+    } else if (m[0] === 'end') { window.leave?.(m[1] || 'Le PC a terminé la connexion.');
     } else if (m[0] === 'kbd') { try { window.onPcKbd?.(m[1]); } catch {} // le PC attend du texte (ou plus)
     } else if (m[0] === 'cur') { try { window.onPcCur?.(m[1], m[2], m[3], m[4]); } catch {} // vraie position du curseur (curseur local)
     } else if (m[0] === 'notif') { try { window.lzNotif?.show(m[1]); } catch {} // notification du PC (session ouverte)
