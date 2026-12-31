@@ -25,7 +25,6 @@ const EN = {
   'Chat d’après CatCursor Native, de Nemo (licence MIT).': 'Cat based on CatCursor Native by Nemo (MIT license).', 'Le curseur chat ne répond pas.': 'The cat cursor is not responding.',
   'Un petit chat animé suit ta souris. À activer dans Personnalisation › Curseur, avec 4 pelages au choix.': 'A little animated cat follows your mouse. Turn it on in Personalization › Cursor, with 4 coats to choose from.',
   'Rubrique Personnalisation': 'Personalization section', "L'éclairage RGB et le curseur sont réunis au même endroit, dans le menu de gauche.": 'RGB lighting and the cursor are now together in the left menu.',
-  'Une patoune de chat qui joue avec une fleur. Il prend les couleurs de ton thème.': 'A cat paw playing with a flower. It takes your theme colors.',
 };
 const cache = {}, rd = f => cache[f] ??= fs.readFileSync(path.join(dest, f), 'utf8'), err = [];
 for (const [f, done, a, b] of EDITS) { const s = rd(f); if (s.includes(done)) continue; if (s.split(a).length !== 2) { err.push(f + ' : repère introuvable → ' + a.trim().slice(0, 80)); continue; } cache[f] = s.replace(a, () => s.includes('\r\n') ? b.replace(/\n/g, '\r\n') : b); }
@@ -33,7 +32,7 @@ for (const [f, done, a, b] of EDITS) { const s = rd(f); if (s.includes(done)) co
 if (version) {
   const p = rd('package.json'); cache['package.json'] = p.replace(/("version":\s*")[^"]+/, '$1' + version);
   const n = rd('ui/reglages/nouveautes.js'), a = 'const WHATSNEW = {'; if (!n.includes(a)) err.push('nouveautes.js : repère introuvable');
-  else if (!n.includes(`'${version}': [`)) cache['ui/reglages/nouveautes.js'] = n.replace(a, () => a + `\n    '${version}': [\n      ["Curseur chat", "Un petit chat animé suit ta souris. À activer dans Personnalisation › Curseur, avec 4 pelages au choix."],\n      ["Rubrique Personnalisation", "L'éclairage RGB et le curseur sont réunis au même endroit, dans le menu de gauche."],\n      ["Nouveau logo", "Une patoune de chat qui joue avec une fleur. Il prend les couleurs de ton thème."],\n    ],`);
+  else if (!n.includes(`'${version}': [`)) cache['ui/reglages/nouveautes.js'] = n.replace(a, () => a + `\n    '${version}': [\n      ["Curseur chat", "Un petit chat animé suit ta souris. À activer dans Personnalisation › Curseur, avec 4 pelages au choix."],\n      ["Rubrique Personnalisation", "L'éclairage RGB et le curseur sont réunis au même endroit, dans le menu de gauche."],\n    ],`);
   // Dossier de travail du Bureau plus ancien que la version installée : on lance la version installée. Sinon il cacherait la mise à jour, qui se réinstallerait à chaque démarrage.
   const l = rd('launcher.js'), la = "    const src = fs.readFileSync(liveMain, 'utf8');";
   if (!l.includes('plus ancien que la version installée')) { if (l.split(la).length !== 2) err.push('launcher.js : repère introuvable'); else cache['launcher.js'] = l.replace(la, () => `    const ver = d => JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).version.split('.').map(Number), a = ver(LIVE), b = ver(__dirname);\n    for (let i = 0; i < 3; i++) if (a[i] !== b[i]) { if (a[i] < b[i]) { console.log('[lazuli] dossier du Bureau plus ancien que la version installée : ignoré'); return false; } break; }\n` + la); }
