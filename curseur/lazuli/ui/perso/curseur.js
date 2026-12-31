@@ -15,7 +15,7 @@
     html: () => `<div class="card"><h2>Curseur chat</h2>
       ${sw('on', 'Afficher le chat', 'Il suit ta souris, réagit aux clics, joue avec une pelote et s’endort quand tu ne bouges plus.')}
       <p class="tip" id="cur-err" role="alert" hidden></p></div>
-    <div class="card"><h2>Dans l’interface</h2>${row('Clins d’œil aux chats', 'Des oreilles, des pattes et des pelotes, discrètes, aux couleurs de ton thème.', `<button class="sw ${lzChats() ? 'on' : ''}" id="chats-on" role="switch" aria-checked="${lzChats()}" aria-label="Clins d’œil aux chats"></button>`)}</div>
+    <div class="card"><h2>Dans l’interface</h2>${row('Clins d’œil aux chats', 'Des oreilles, des chats et des pelotes, discrets, aux couleurs de ton thème.', `<button class="sw ${lzChats() ? 'on' : ''}" id="chats-on" role="switch" aria-checked="${lzChats()}" aria-label="Clins d’œil aux chats"></button>`)}</div>
     <div class="card"><h2>Pelage</h2><div class="cur-g">${COATS.map(([v, n]) => `<button data-cur-k="coat" data-cur-v="${v}"><img src="perso/curseur-${v}.png" alt="">${n}</button>`).join('')}</div></div>
     <div class="card"><h2>Options du chat</h2>
       ${row('Taille du chat', 'Petit, moyen ou grand.', seg('size', [['55', 'Petit'], ['78', 'Moyen'], ['116', 'Grand']]))}
