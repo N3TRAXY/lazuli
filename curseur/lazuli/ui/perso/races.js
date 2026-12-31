@@ -54,7 +54,7 @@ const CAT_RACES = [
   ['manx', 'Manx', 1, '7f7a74', '3b3733', '3b3733', 'e9a93a', 'e9a93a', '8a5f62', 0, 2, 20, 0],
   ['bobtail', 'Bobtail japonais', 2, 'f8f4ec', 'dd6f2c', '1c1a1a', 'e8b63a', '58b0ec', 'f48fa6', 0, 2, 20, 0],
   // Imaginaires
-  ['alien', 'Alien', 8, 'a9cf3c', 'ffef7a', 'ffef7a', 'dcf06a', 'dcf06a', 'f08fb0', 1, 0, 20, 0, 1, 11, 4, 'f28fb1'],
+  ['alien', 'Alien', 8, 'a9cf3c', 'ffef7a', 'ffef7a', 'dcf06a', 'dcf06a', 'f08fb0', 2, 0, 20, 0, 1, 11, 4, 'f28fb1'],
   ['fantome', 'Fantôme', 0, 'e4ecff', 'e4ecff', 'e4ecff', '7f8cff', '7f8cff', 'c3ccff', 0, 1, 60, 0],
   ['bonbon', 'Barbe à papa', 2, 'ffe3f0', 'ff9ec7', '9fd4ff', 'ff5fa2', '4fb0f0', 'ff8ab8', 0, 1, 100, 0],
   ['rose', 'Rose', 0, 'ff9ec4', 'ff9ec4', 'ff9ec4', 'fff0f6', 'fff0f6', 'ffd9e6', 0, 0, 20, 0],

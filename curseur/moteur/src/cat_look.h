@@ -1,5 +1,5 @@
 // Ajout Lazuli : apparence libre du chat (couleurs, motif, race, accessoires).
-// Une seule ligne de preferences.txt (la 16e) : motif fur m1 m2 oeil oeilG coussinets oreilles queue poil pattes chapeau cou lunettes accessoire pelote yeux
+// Une seule ligne de preferences.txt (la 16e) : motif fur m1 m2 oeil oeilG coussinets oreilles queue poil pattes chapeau cou lunettes accessoire pelote yeux ébouriffé
 #pragma once
 
 #include "canvas2d.h"
@@ -23,8 +23,10 @@ struct CatLook {
     int glasses = 0; // 1 rondes, 2 soleil
     uint32_t accent = 0xE5484D, yarn = 0xE9B53A;
     int eyes = 0;    // 0 normaux, 1 gros yeux noirs étoilés
+    int mess = 0;    // poil ébouriffé, 0 à 100 : mèches qui dépassent
 
     double fluff() const { return coat > 20 ? (coat - 20) / 80.0 : 0.0; } // 0 à 1 au-delà du poil court
+    double messy() const { return mess / 100.0; }
     double bulk() const { return coat < 20 ? 0.88 + 0.006 * coat : 1.0 + 0.42 * fluff(); }
 
     // Tout ou rien : une ligne abîmée laisse l'apparence d'avant.
@@ -35,14 +37,14 @@ struct CatLook {
         auto hex = [&](uint32_t& v) { return static_cast<bool>(f >> std::hex >> v) && v <= 0xFFFFFF; };
         if (!(num(n.pattern, PAT_COUNT - 1) && hex(n.fur) && hex(n.m1) && hex(n.m2) && hex(n.eyeR) && hex(n.eyeL) && hex(n.pad) &&
               num(n.ears, 4) && num(n.tail, 3) && num(n.coat, 100) && num(n.legs, 1) &&
-              num(n.hat, 11) && num(n.neck, 4) && num(n.glasses, 2) && hex(n.accent) && hex(n.yarn) && num(n.eyes, 1))) return false;
+              num(n.hat, 11) && num(n.neck, 4) && num(n.glasses, 2) && hex(n.accent) && hex(n.yarn) && num(n.eyes, 1) && num(n.mess, 100))) return false;
         *this = n;
         return true;
     }
     std::string str() const {
         char b[200];
-        std::snprintf(b, sizeof b, "%d %06x %06x %06x %06x %06x %06x %d %d %d %d %d %d %d %06x %06x %d", pattern, fur, m1, m2, eyeR, eyeL, pad,
-                      ears, tail, coat, legs, hat, neck, glasses, accent, yarn, eyes);
+        std::snprintf(b, sizeof b, "%d %06x %06x %06x %06x %06x %06x %d %d %d %d %d %d %d %06x %06x %d %d", pattern, fur, m1, m2, eyeR, eyeL, pad,
+                      ears, tail, coat, legs, hat, neck, glasses, accent, yarn, eyes, mess);
         return b;
     }
 };

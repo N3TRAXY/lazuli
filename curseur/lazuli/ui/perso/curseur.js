@@ -5,7 +5,7 @@
   const sw = (k, t, d) => row(t, d, `<button class="sw" id="cur-${k}" data-cur-sw="${k}" role="switch" aria-checked="false" aria-label="${t}"></button>`);
   const rg = (k, t, d, a, b, u) => row(t, d, `<span class="cur-rg"><input type="range" data-cur-rg="${k}" data-u="${u}" min="${a}" max="${b}" aria-label="${t}"><b data-cur-out="${k}"></b></span>`);
   const LK = ['motif', 'pelage', 'c2', 'c3', 'oeilD', 'oeilG', 'coussin', 'oreilles', 'queue', 'poil', 'pattes']; // ce qu'une race décide ; les accessoires restent
-  const race = id => { const r = CAT_RACES.find(x => x[0] === id); return r && Object.fromEntries([...LK, 'yeux', 'chapeau', 'cou', 'accent'].map((k, i) => [k, String(r[i + 2] ?? (k === 'yeux' ? 0 : ''))]).filter(([, v]) => v)); };
+  const race = id => { const r = CAT_RACES.find(x => x[0] === id); return r && Object.fromEntries([...LK, 'yeux', 'chapeau', 'cou', 'accent'].map((k, i) => [k, String(r[i + 2] ?? (k === 'yeux' ? 0 : ''))]).filter(([, v]) => v).concat([['ebouriffe', '0']])); };
   // Changer de race garde les accessoires choisis, mais pas ceux qui venaient avec l’ancienne race (les antennes de l’alien).
   const passe = (de, vers, look) => { const a = race(de) || {}; return { ...Object.fromEntries(['chapeau', 'cou'].filter(k => a[k] && look[k] === a[k]).map(k => [k, '0'])), ...race(vers) }; };
   const COL = [['pelage', 'Pelage'], ['c2', 'Deuxième couleur'], ['c3', 'Troisième couleur'], ['oeilD', 'Œil droit'], ['oeilG', 'Œil gauche'], ['coussin', 'Coussinets'], ['accent', 'Accessoires'], ['pelote', 'Pelote']];
@@ -30,6 +30,7 @@
       <p class="tip" id="cur-err" role="alert" hidden></p>
       <div class="cur-ap"><img id="cur-ap" class="seul" src="perso/races/noir.png" alt="Aperçu de ton chat"></div>
       ${row('Fluffy', 'À gauche il est tout fin, à droite tout rond et tout doux.', `<span class="cur-rg"><input type="range" data-lkr="poil" data-u=" %" min="0" max="100" aria-label="Fluffy"><b data-cur-out="poil"></b></span>`)}
+      ${row('Ébouriffé', 'À gauche il est bien coiffé, à droite il a les poils en bataille.', `<span class="cur-rg"><input type="range" data-lkr="ebouriffe" data-u=" %" min="0" max="100" aria-label="Ébouriffé"><b data-cur-out="ebouriffe"></b></span>`)}
       <div class="row" style="gap:8px"><button class="b" id="cur-hasard">Au hasard</button><button class="b" id="cur-nu">Retirer les accessoires</button><button class="b" id="cur-retour">Couleurs d’origine</button></div></div>
     <div class="card" id="cur-races"><h2>Race</h2>${groupe('Chats de gouttière', 'noir', 'creme')}${groupe('Chats de race', 'siamois', 'bobtail')}${groupe('Chats imaginaires', 'alien', 'lazuli')}</div>
     <div class="card"><h2>Couleurs</h2><p class="muted" style="margin:0">Pars d’une race, puis change ce que tu veux.</p>
@@ -104,7 +105,7 @@
           if (e.target.closest('#cur-retour')) return race(id) && this.set(race(id));
           if (e.target.closest('#cur-hasard')) {
             const n = k => Math.floor(Math.random() * k), q = CAT_RACES[n(CAT_RACES.length)][0], teinte = ['e5484d', 'f0be3c', '3b6fd6', '8a5cf0', '2fae7a', 'ff8ab8', '2b2d38'][n(7)];
-            return this.set({ ...race(q), chapeau: String(n(2) ? 1 + n(11) : 0), cou: String(n(2) ? 1 + n(4) : 0), lunettes: String(n(4) ? 0 : 1 + n(2)), accent: teinte }, q);
+            return this.set({ ...race(q), ebouriffe: String(n(3) ? 0 : 20 + n(80)), chapeau: String(n(2) ? 1 + n(11) : 0), cou: String(n(2) ? 1 + n(4) : 0), lunettes: String(n(4) ? 0 : 1 + n(2)), accent: teinte }, q);
           }
         }
         const o = e.target.closest('[data-cur-k]'), b = e.target.closest('[data-cur-sw]'); if (!o && !b) return;
@@ -116,6 +117,6 @@
     async enter() { this.paint(await rpc('curseurGet').catch(() => null)); },
   };
   ICON.curseur = '<path d="M5 3l14 7-6 2.2L10.5 19z"/>';
-  KW.curseur = 'curseur souris pointeur chat animal compagnon personnalisation race pelage couleur chapeau collier lunettes fluffy poil';
+  KW.curseur = 'curseur souris pointeur chat animal compagnon personnalisation race pelage couleur chapeau collier lunettes fluffy poil ébouriffé';
   window.api.on('curseur', s => tabs.curseur.paint(s));
 }

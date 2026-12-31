@@ -17,7 +17,7 @@ const OK = { size: entre(40, 160), speed: entre(50, 300), opacity: entre(20, 100
 const good = (k, v) => (typeof OK[k] === 'function' ? OK[k](v) : OK[k].includes(v));
 // ---- apparence : la 16e ligne, dans l'ordre de CatLook::parse (moteur/src/cat_look.h). Chat noir par défaut, comme dans la vidéo ----
 const LOOK = [['motif', 8, 0], ['pelage', 'x', '050505'], ['c2', 'x', '050505'], ['c3', 'x', '050505'], ['oeilD', 'x', 'eab73c'], ['oeilG', 'x', 'eab73c'], ['coussin', 'x', 'ec93a8'],
-  ['oreilles', 4, 0], ['queue', 3, 0], ['poil', 100, 20], ['pattes', 1, 0], ['chapeau', 11, 0], ['cou', 4, 0], ['lunettes', 2, 0], ['accent', 'x', 'e5484d'], ['pelote', 'x', 'e9b53a'], ['yeux', 1, 0]];
+  ['oreilles', 4, 0], ['queue', 3, 0], ['poil', 100, 20], ['pattes', 1, 0], ['chapeau', 11, 0], ['cou', 4, 0], ['lunettes', 2, 0], ['accent', 'x', 'e5484d'], ['pelote', 'x', 'e9b53a'], ['yeux', 1, 0], ['ebouriffe', 100, 0]];
 const goodLook = ([, m], v) => (m === 'x' ? /^[0-9a-f]{6}$/i.test(v) : /^\d+$/.test(v) && +v <= m);
 const lookLine = o => LOOK.map(d => (goodLook(d, String(o[d[0]] ?? '')) ? String(o[d[0]]).toLowerCase() : d[2])).join(' ');
 const lookObj = l => { const v = String(l || '').trim().split(/\s+/); return Object.fromEntries(LOOK.map((d, i) => [d[0], v[i] && goodLook(d, v[i]) ? v[i].toLowerCase() : String(d[2])])); };
