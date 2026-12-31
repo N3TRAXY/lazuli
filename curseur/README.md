@@ -29,7 +29,12 @@ Tant que `PC-DASHBOARD` est plus ancien que la version installée, Lazuli lance 
 | `lazuli/tools/curseur/LazuliCurseur.exe` | Le moteur compilé |
 | `integrer.js` | Copie ces fichiers et modifie le menu, la recherche, l'anglais et « Quoi de neuf » |
 | `fabriquer-installateur.py` | Refait `Lazuli-Setup.exe` à partir de l'installateur publié |
+| `logo/logo.js` | Refait le logo (patoune et fleur) : `node curseur/logo/logo.js curseur/lazuli`, avec playwright installé |
 | `moteur/` | Code source C++ du moteur |
+
+Le logo : `integrer.js` remplace les images dans Lazuli (une par thème), l'extension et l'appli du téléphone. À refaire à la main ensuite :
+- l'icône de `Lazuli.exe` et de l'installateur, gravée à la compilation (prendre `lazuli/ui/icon.ico`) ;
+- l'appli du téléphone sur la branche `gh-pages` (prendre `lazuli/ui/mobile/icon*`).
 
 Recompiler le moteur : `moteur/build-linux.sh` (Linux ou WSL) écrit l'exe dans `lazuli/tools/curseur/`.
 Sous Windows, `moteur/build.ps1` (Visual Studio) crée `moteur/CatCursor.exe`, à copier par-dessus.
