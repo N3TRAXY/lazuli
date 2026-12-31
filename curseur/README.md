@@ -26,7 +26,7 @@ Tant que `PC-DASHBOARD` est plus ancien que la version installée, Lazuli lance 
 | `lazuli/` | Fichiers ajoutés à Lazuli, aux mêmes chemins |
 | `lazuli/feat/curseur.js` | Lance, arrête et règle le chat (`curseurGet`, `curseurSet`, `curseurApercu`) |
 | `lazuli/ui/perso/curseur.js` | La page Curseur |
-| `lazuli/ui/perso/races.js` | Les 57 races et robes (ajouter une ligne = ajouter un chat, puis `moteur/vignettes.py`) |
+| `lazuli/ui/perso/races.js` | Les 58 races et robes (ajouter une ligne = ajouter un chat, puis `moteur/vignettes.py`) |
 | `moteur/src/cat_look.h` | L’apparence libre : couleurs, motif, silhouette, poil, accessoires (16e ligne de `preferences.txt`) |
 | `lazuli/tools/curseur/LazuliCurseur.exe` | Le moteur compilé |
 | `lazuli/ui/perso/chats.css`, `chats.js`, `chats/` | Clins d’œil discrets aux chats dans toute l’interface (oreilles, chats, pelotes…), aux couleurs du thème, avec un bouton pour les couper |

@@ -14,6 +14,7 @@ const CAT_RACES = [
   ['smokinggris', 'Gris et blanc', 5, '6f7883', 'f4f1ea', 'f4f1ea', 'e9b43a', 'e9b43a', 'f48fa6', 0, 0, 20, 0],
   ['vache', 'Noir et blanc', 2, 'f4f1ea', '1b1a1c', '1b1a1c', '9fca4c', '9fca4c', 'f48fa6', 0, 0, 20, 0],
   ['ecaille', 'Écaille de tortue', 2, '2a211d', 'c9702a', '7a4420', 'e3a02f', 'e3a02f', '7d4a48', 0, 0, 20, 0],
+  ['grisyeux', 'Gris aux grands yeux', 0, '8d95a0', '8d95a0', '8d95a0', 'e6f2ff', 'e6f2ff', 'f08fb0', 2, 0, 20, 0, 1, 0, 4, 'f28fb1'],
   ['tigregris', 'Gris tigré', 1, '8f949b', '4b5058', '4b5058', 'c4dc62', 'c4dc62', 'b9707f', 0, 0, 20, 0],
   ['tigrebrun', 'Brun tigré', 1, '9a7550', '4a3220', '4a3220', 'd6c44a', 'd6c44a', '7c4c46', 0, 0, 20, 0],
   ['rouxblanc', 'Roux et blanc', 3, 'f6efe3', 'ee9440', 'cf6c1c', 'e0b23a', 'e0b23a', 'f7a6b4', 0, 0, 20, 0],
