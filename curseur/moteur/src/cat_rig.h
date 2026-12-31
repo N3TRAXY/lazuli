@@ -2,6 +2,7 @@
 
 #include "canvas2d.h"
 #include "cat_pose.h"
+#include "cat_look.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,7 +15,19 @@ enum class CatCoat {
     Black = 0,
     Orange = 1,
     Calico = 2,
-    Jianzhou = 3
+    Jianzhou = 3,
+    Custom = 4 // Ajout Lazuli : dessiné d'après g_look (cat_look.h)
+};
+
+struct CoatPalette {
+    RGBA fur, rim, eye, lid, mouth, stripe, pad;
+    bool hasPupil;
+    RGBA pupil;
+    bool hasStripe;
+    uint8_t spin0[3], spin1[3];
+    // Ajout Lazuli : couleurs des taches, réglables pour une robe libre
+    RGBA patch1 = RGBA::fromHex(0xEE8E35), patch2 = RGBA::fromHex(0x231F1E), tabby = RGBA::fromHex(0xA38B73), eyeL = eye;
+    double eyeW = 1.0;
 };
 
 // Exact port of CatRig from Resources/cat.js (3D IK + metaball SDF + marching squares
@@ -51,17 +64,26 @@ public:
         }
     }
 
-    void draw(Canvas2D& ctx, const CatPose& Q, const DrawOpts& opts) {
-        const CoatPalette& pal = (opts.coat == CatCoat::Orange) ? ORANGE_PAL
+    void draw(Canvas2D& ctx, const CatPose& pose, const DrawOpts& opts) {
+        CatPose Q = pose;
+        if (opts.coat == CatCoat::Custom && g_look.legs == 1) { // pattes courtes : le corps descend, les pieds ne bougent pas
+            double d = 9.0 * smooth(std::min(Q.pelvis.y, Q.chest.y), 12.0, 24.0);
+            Q.pelvis.y -= d; Q.chest.y -= d; Q.head.y -= d;
+        }
+        custom_ = (opts.coat == CatCoat::Custom);
+        const CoatPalette pal = custom_ ? customPalette()
+                               : (opts.coat == CatCoat::Orange) ? ORANGE_PAL
                                : (opts.coat == CatCoat::Calico) ? CALICO_PAL
                                : (opts.coat == CatCoat::Jianzhou) ? JIANZHOU_PAL
                                                                 : BLACK_PAL;
+        const CatCoat coat = !custom_ ? opts.coat : (g_look.pattern == PAT_TABBY_WHITE ? CatCoat::Jianzhou : opts.coat);
         double J = opts.scale;
         double G = J * std::max(1.0, ctx.getTransformScale());
         bool hi = (G > 3.0);
         int angStep = hi ? 1 : 2;
 
-        SolvedRig rig = solvePose(Q, opts.coat);
+        SolvedRig rig = solvePose(Q, coat);
+        buildAccessories(rig, Q);
         buildEllipsoids(rig, Q, false);
 
         ctx.save();
@@ -80,7 +102,9 @@ public:
             marchingSquares(xA_.data(), OUTLINE_ISO, 6, nullptr);
             traceContours(ctx);
             ctx.fill();
+            outlineAccessories(ctx);
         }
+        fillAccessories(ctx, true);
 
         ctx.setFillStyle(pal.fur);
         marchingSquares(xA_.data(), 0.0, 1, nullptr);
@@ -92,16 +116,18 @@ public:
             ctx.clip();
             drawStripes(ctx, rig, Q, pal, hi);
             ctx.restore();
-        } else if (opts.coat == CatCoat::Calico || opts.coat == CatCoat::Jianzhou) {
+        } else if (opts.coat == CatCoat::Calico || opts.coat == CatCoat::Jianzhou || (custom_ && g_look.pattern != PAT_SOLID && g_look.pattern != PAT_STAR)) {
             ctx.save();
             ctx.clip();
             drawPatchedCoat(ctx, rig, pal, hi);
             ctx.restore();
         }
 
+        if (custom_) drawNeck(ctx, rig);
         drawFace(ctx, rig, Q, pal, G, hi);
         if (opts.showPawPads) drawPawPads(ctx, rig, Q, pal);
         if (opts.rim) drawRim(ctx, G, rig, pal);
+        if (custom_) { drawGlasses(ctx, rig, hi); fillAccessories(ctx, false); }
         if (opts.clipNoteAlpha > 0.01) drawClipNote(ctx, rig, Q, opts.clipNoteAlpha, opts.clipNoteToss);
 
         if (opts.fx) {
@@ -176,13 +202,8 @@ private:
         double x = 0, y = 0, depth = 0;
     };
 
-    struct CoatPalette {
-        RGBA fur, rim, eye, lid, mouth, stripe, pad;
-        bool hasPupil;
-        RGBA pupil;
-        bool hasStripe;
-        uint8_t spin0[3], spin1[3];
-    };
+
+    static inline bool custom_ = false; // la robe libre est en cours de dessin
 
     static constexpr RGBA COL_INK     = RGBA::fromHex(0x050505);
     static constexpr RGBA COL_STICKER = RGBA::fromHex(0xF6F6F3);
@@ -223,7 +244,6 @@ private:
         true, RGBA::fromHex(0x1D1612), false,
         {255, 255, 255}, {122, 100, 82}
     };
-    static constexpr RGBA JIANZHOU_TABBY = RGBA::fromHex(0xA38B73);
     static constexpr double HEAD_SCALE = 0.8;
     static constexpr double HEAD_PULL = 0.85;
     static constexpr double SKULL[3] = {26.0, 20.0, 21.5};
@@ -322,7 +342,15 @@ private:
                     head.z + hx.z * x + hy.z * y + hz.z * z};
         }
         static double tailR(double i) {
-            return mix(TAIL_R0, TAIL_R1, std::pow(i / TAIL_N, 0.9));
+            double r = mix(TAIL_R0, TAIL_R1, std::pow(i / TAIL_N, 0.9));
+            if (!custom_) return r;
+            r += 2.6 * g_look.fluff() * std::sin(PI * clamp(0.12 + 0.76 * i / TAIL_N, 0.0, 1.0));
+            switch (g_look.tail) {
+                case 1: return r + 4.6 * std::sin(PI * clamp(std::pow(i / TAIL_N, 0.85), 0.0, 1.0)) + 1.6 * i / TAIL_N;
+                case 2: return mix(TAIL_R0, 3.4, i / TAIL_N);
+                case 3: return r * 0.72;
+                default: return r;
+            }
         }
     };
 
@@ -341,6 +369,15 @@ private:
         double G = 15.5 + (fo - fi) * 0.5;
         double X = 41.0 - y;
         double A = -2.5 + 0.06 * y;
+        if (custom_ && g_look.ears) {
+            double u = std::max(0.0, 25.0 - y) / 25.0; // 0 à la base, 1 à la pointe
+            switch (g_look.ears) {
+                case 1: X = 16.0 + (X - 16.0) * 1.28; fo *= 1.22; fi *= 1.22; G += 1.0 + 3.0 * u; break;
+                case 2: X = 16.0 + (X - 16.0) * 0.62; fo *= 0.86; fi *= 0.86; G += 1.5; break;
+                case 3: X = 15.5 + (X - 16.0) * 0.50; fo *= 0.96; fi *= 0.96; A += 8.0 * u; G += 2.0 * u; break;
+                default: X = 16.0 + (X - 16.0) * 0.84; A -= 9.0 * u * u; G += 5.0 * u * u; break;
+            }
+        }
         const double e = 15.0, a = 13.0, c = -2.0;
         double h = -ear.pitch * J;
         double p = -ear.splay * J;
@@ -481,7 +518,7 @@ private:
 
         // Tail (12 segments + ground collision)
         const auto& O = Q.tail;
-        double aA = TAIL_LEN / TAIL_N;
+        double aA = TAIL_LEN / TAIL_N * (custom_ && g_look.tail == 2 ? 0.30 : 1.0);
         Vec3 MA{-a.x * std::cos(O.lift), std::sin(O.lift), -a.z * std::cos(O.lift)};
         Vec3 tx{a.x * std::sin(O.lift), std::cos(O.lift), a.z * std::sin(O.lift)};
         MA = rotAxis(MA, {0, 1, 0}, -O.side);
@@ -643,13 +680,17 @@ private:
         double qA = clamp(std::pow(28.0 / std::max(rig.sl, 8.0), 0.25), 0.93, 1.13);
         double I = mix(14.8, 19.0, G) * qA;
         double E = mix(14.4, 19.0, G) * qA;
-        double S = mix(14.6, 16.4, G) * qA;
-        double U = mix(10.6, 12.6, G);
+        double bulk = custom_ ? g_look.bulk() : 1.0;
+        I *= bulk; E *= bulk;
+        double S = mix(14.6, 16.4, G) * qA * bulk;
+        double U = mix(10.6, 12.6, G) * bulk;
         int m = hi ? 10 : 5, D = hi ? 8 : 3;
+        torso_.clear();
         for (int N = 0; N <= m; ++N) {
             double O = static_cast<double>(N) / m;
             double H = (1 - O) * (1 - O) * I + 2 * O * (1 - O) * E + O * O * S;
             pushSphere(PART_BODY, bez(rig.pelvis, rig.mid, rig.chest, O), H, true, X);
+            if (custom_ && (!hi || N % 2 == 0)) torso_.push_back({bez(rig.pelvis, rig.mid, rig.chest, O), H});
         }
         for (int N = 1; N <= D; ++N) {
             double O = static_cast<double>(N) / D;
@@ -669,6 +710,7 @@ private:
             double x = H.front ? 7.4 : mix(8.6, 12.0, G);
             double gA = H.front ? 6.4 : mix(7.2, 9.5, G);
             double TA = 5.1;
+            if (custom_) { x *= bulk; gA *= bulk; TA *= mix(1.0, bulk, 0.5); }
             int NA = hi ? 8 : 4;
             for (int Dq = 0; Dq <= NA; ++Dq) {
                 double bq = static_cast<double>(Dq) / NA;
@@ -709,7 +751,12 @@ private:
 
         // Skull
         b = ellCount_;
+        const double fl = custom_ ? g_look.fluff() : 0.0; // poil long : joues rondes
+        const bool fluffy = fl > 0.0;
+        const double jr = mix(0.72, 1.12, fl);
+        if (fluffy) pushAxisEll(PART_SKULL, rig.hp(15.5, -8.5, -1.0), rig.hx, rig.hy, rig.hz, 13.5 * jr, 10.0 * jr, 12.0 * jr);
         pushAxisEll(PART_SKULL, rig.head, rig.hx, rig.hy, rig.hz, SKULL[0], SKULL[1], SKULL[2]);
+        if (fluffy) pushAxisEll(PART_SKULL, rig.hp(-15.5, -8.5, -1.0), rig.hx, rig.hy, rig.hz, 13.5 * jr, 10.0 * jr, 12.0 * jr);
         parts_.push_back({PART_SKULL, b, ellCount_ - 1, 2});
 
         // Ears (left & right)
@@ -868,6 +915,7 @@ private:
             minY = std::min(minY, ey_[i] - ry);
             maxY = std::max(maxY, ey_[i] + ry);
         }
+        if (custom_ && g_look.fluff() > 0.0) { minX -= 20; maxX += 20; minY -= 20; maxY += 20; } // place pour les mèches
         uq_ = (scale > 3.0) ? 0.55 : clamp(3.2 / scale, 1.0, 1.25);
         mq_ = std::floor((minX - SDF_PAD) / uq_) * uq_;
         qV_ = std::floor((minY - SDF_PAD) / uq_) * uq_;
@@ -1089,6 +1137,54 @@ private:
                     xA_[I] = static_cast<float>(mix(eA_[I], xA_[I], smooth(std::sqrt(u), 4.0, 12.0)));
                 }
                 xA_[I] = smin(xA_[I], W[I], 5.0f);
+            }
+        }
+        blurSDF(xA_.data(), 1, nullptr);
+        if (custom_ && g_look.fluff() > 0.0) stampTufts(rig, X);
+    }
+
+    // Mèches de poil ancrées sur le corps en 3D : seules celles du bord dépassent, sans scintiller quand le chat bouge.
+    std::vector<std::pair<Vec3, double>> torso_;
+    void stampTufts(const SolvedRig& rig, double floorY) {
+        const double f = g_look.fluff();
+        auto tuft = [&](Vec3 base, Vec3 dir, double len, double w) {
+            Vec3 tip = add(base, dir, len);
+            tip.y = std::max(tip.y, floorY + 3.0);
+            const Proj2 a = project(base), b = project(tip);
+            const double bx = b.x - a.x, by = b.y - a.y, bb = std::max(1e-6, bx * bx + by * by), pad = w + 16.0;
+            const int x0 = std::max(0, static_cast<int>((std::min(a.x, b.x) - pad - mq_) / uq_)), x1 = std::min(FA_ - 1, static_cast<int>((std::max(a.x, b.x) + pad - mq_) / uq_) + 1);
+            const int y0 = std::max(0, static_cast<int>((std::min(a.y, b.y) - pad - qV_) / uq_)), y1 = std::min(pA_ - 1, static_cast<int>((std::max(a.y, b.y) + pad - qV_) / uq_) + 1);
+            for (int j = y0; j <= y1; ++j) for (int i = x0; i <= x1; ++i) {
+                const double px = mq_ + i * uq_ - a.x, py = qV_ + j * uq_ - a.y, t = clamp((px * bx + py * by) / bb, 0.0, 1.0);
+                const double dx = px - t * bx, dy = py - t * by, d = std::sqrt(dx * dx + dy * dy) - w * (1.0 - 0.72 * t);
+                float& o = xA_[j * FA_ + i];
+                const double k = std::max(0.0, 1.6 - std::fabs(d - o));
+                o = static_cast<float>(std::min(static_cast<double>(o), d) - k * k / 6.4);
+            }
+        };
+        // corps : couché vers l'arrière et un peu vers le bas
+        const Vec3 ax = nrm(sub(rig.pelvis, rig.chest), {0, 0, -1});
+        const Vec3 u = nrm(cross(ax, std::fabs(ax.y) > 0.9 ? Vec3{0, 0, 1} : Vec3{0, 1, 0}), {1, 0, 0}), v = cross(ax, u);
+        for (size_t r = 0; r < torso_.size(); r += 2) for (int i = 0; i < 8; ++i) {
+            const double a = TAU * (i + (r % 4) * 0.25) / 8;
+            const Vec3 n = add(add({}, u, std::cos(a)), v, std::sin(a));
+            const double R = torso_[r].second;
+            tuft(add(torso_[r].first, n, R * 0.72), nrm(add(add(n, ax, 0.75), {0, -1, 0}, 0.35), n), R * 0.32 + 9.5 * f, 8.0);
+        }
+        // joues, menton et sommet du crâne
+        for (double s : {1.0, -1.0}) for (auto [x, y, dx, dy, l] : {std::tuple{18.0, -3.0, 1.0, -0.15, 20.0}, {17.0, -11.0, 1.0, -0.65, 20.0}}) {
+            const Vec3 d = sub(rig.hp(s * dx, dy, -0.15), rig.head);
+            tuft(rig.hp(s * x, y, y > 0 ? 2.0 : -1.0), nrm(d, {0, 1, 0}), l * (0.35 + 0.55 * f), 7.0);
+        }
+        // queue : en plumeau vers le bout
+        for (int i = 2; i <= TAIL_N; i += 2) {
+            const Vec3 t = nrm(sub(rig.tail[i], rig.tail[i - 1]), {0, 1, 0});
+            const Vec3 p = nrm(cross(t, std::fabs(t.y) > 0.9 ? Vec3{0, 0, 1} : Vec3{0, 1, 0}), {1, 0, 0}), q = cross(t, p);
+            const double R = SolvedRig::tailR(i), len = g_look.tail == 2 ? 0.5 : 1.0;
+            for (int k = 0; k < 5; ++k) {
+                const double a = TAU * (k + (i % 4) * 0.25) / 5;
+                const Vec3 n = add(add({}, p, std::cos(a)), q, std::sin(a));
+                tuft(add(rig.tail[i], n, R * 0.5), nrm(add(n, t, 1.0), n), R * 0.6 + 6.5 * f * len, std::min(R * 0.7, 5.5));
             }
         }
         blurSDF(xA_.data(), 1, nullptr);
@@ -1392,7 +1488,7 @@ private:
         };
 
         double a = rig.up;
-        double c = clamp(std::pow(28.0 / std::max(rig.sl, 8.0), 0.25), 0.93, 1.13);
+        double c = clamp(std::pow(28.0 / std::max(rig.sl, 8.0), 0.25), 0.93, 1.13) * (custom_ ? g_look.bulk() : 1.0);
         double h = mix(14.8, 19.0, a) * c;
         double p = mix(14.4, 19.0, a) * c;
         double T = mix(14.6, 16.4, a) * c;
@@ -1438,7 +1534,7 @@ private:
                 int k = std::min(TAIL_N - 1, static_cast<int>(std::floor(u)));
                 Proj2 f = project(lerpV(rig.tail[k], rig.tail[k + 1], u - k));
                 ctx.moveTo(f.x + 3.2, f.y);
-                ctx.arc(f.x, f.y, SolvedRig::tailR(u) + 0.9, 0.0, TAU);
+                ctx.arc(f.x, f.y, SolvedRig::tailR(u) + 0.9 + (custom_ ? 7.5 * g_look.fluff() : 0.0), 0.0, TAU);
             }
             ctx.fill();
         }
@@ -1651,7 +1747,7 @@ private:
             }
             return mesh;
         }();
-        ctx.setFillStyle(JIANZHOU_TABBY);
+        ctx.setFillStyle(pal.tabby);
         ctx.beginPath();
         for (int i = 0; i < slices; ++i) {
             int first = rows, last = 0;
@@ -1709,8 +1805,11 @@ private:
 
     // Calico and Jianzhou share the same depth ordering and white socks.
     void drawPatchedCoat(Canvas2D& ctx, const SolvedRig& rig, const CoatPalette& pal, bool hi) {
-        const RGBA colOrange = RGBA::fromHex(0xEE8E35); // Exact ginger orange matching ORANGE_PAL
-        const RGBA colBlack  = RGBA::fromHex(0x231F1E); // Rich warm ink-charcoal matching BLACK_PAL
+        const RGBA colOrange = pal.patch1; // Exact ginger orange matching ORANGE_PAL
+        const RGBA colBlack  = pal.patch2; // Rich warm ink-charcoal matching BLACK_PAL
+        const int  pat      = custom_ ? g_look.pattern : (rig.jianzhou ? PAT_TABBY_WHITE : PAT_CALICO);
+        const double bulk   = custom_ ? g_look.bulk() : 1.0;
+        const RGBA colSock  = pat == PAT_POINT ? colBlack : (pat == PAT_TUXEDO ? colOrange : pal.fur);
         const RGBA colWhite  = pal.fur;                 // Warm milk-white (#EBE5D9)
 
         // Build 3D torso ellipsoid frame anchored to pelvis -> chest spine
@@ -1721,7 +1820,7 @@ private:
         Vec3 right = cross(up, fwd); // +1 = cat's left side (matching rig convention)
         double gUp = rig.up;
         double slScale = clamp(std::pow(28.0 / std::max(rig.sl, 8.0), 0.25), 0.93, 1.13);
-        double bodyR = mix(15.2, 19.2, gUp) * slScale;
+        double bodyR = mix(15.2, 19.2, gUp) * slScale * bulk;
         Vec3 bodyCenter = lerpV(rig.pelvis, rig.chest, 0.48);
         EllipsoidFrame bodyEF = makeEllipsoidFrame(
             bodyCenter,
@@ -1793,16 +1892,20 @@ private:
                     Proj2 p0; double rBase = 0.0;
                     double vis = tailVisAt(u, p0, rBase);
                     if (vis <= 0.02) continue;
-                    double r0 = (rBase + padR) * vis;
+                    double r0 = (rBase + padR + (custom_ ? 7.5 * g_look.fluff() * smooth(u, 1.0, 6.0) : 0.0)) * vis; // couvre aussi les mèches
                     ctx.moveTo(p0.x + r0, p0.y);
                     ctx.arc(p0.x, p0.y, r0, 0.0, TAU);
                 }
                 ctx.fill();
             };
 
-            if (rig.jianzhou) {
+            if (pat == PAT_POINT || pat == PAT_VAN || pat == PAT_TUXEDO) {
+                paintTailSpan(0.0, static_cast<double>(TAIL_N), pat == PAT_TUXEDO ? pal.fur : colOrange, 1.65);
+                return;
+            }
+            if (rig.jianzhou || pat == PAT_SPOTTED) {
                 // Continuous warm tabby base from root (0) to tip (TAIL_N) seamlessly joining the rump saddle
-                paintTailSpan(0.0, static_cast<double>(TAIL_N), JIANZHOU_TABBY, 1.65);
+                paintTailSpan(0.0, static_cast<double>(TAIL_N), pal.tabby, 1.65);
                 // Smooth 3D curved dark-brown tabby rings along the visible tail segments (zero sharp quad corners)
                 ctx.setFillStyle(pal.stripe);
                 ctx.beginPath();
@@ -1831,13 +1934,34 @@ private:
         };
 
         // Keep saddle markings on the back, leaving the chest and belly white.
+        auto spot = [&](const EllipsoidFrame& ef, Vec3 d, double rad) { // rosette : tache foncée, cœur plus clair
+            d = nrm(d);
+            fillEllipsoidCap(ctx, ef, d, std::cos(rad), colOrange, 14);
+            if (rad > 0.12) fillEllipsoidCap(ctx, ef, nrm(add(d, {0.02, 0.03, 0.0})), std::cos(rad * 0.45), colBlack, 10);
+        };
         auto paintBodyPatches = [&]() {
+            if (pat == PAT_POINT || pat == PAT_VAN) return;
+            if (pat == PAT_TUXEDO) { // plastron
+                fillEllipsoidCap(ctx, bodyEF, nrm({0.0, -0.35, 0.94}), 0.60, colOrange);
+                fillEllipsoidCap(ctx, bodyEF, {0.0, -1.0, 0.0}, 0.80, colOrange);
+                return;
+            }
+            if (pat == PAT_SPOTTED) {
+                for (double sd : {1.0, -1.0}) {
+                    static constexpr double sp[][4] = {
+                        {0.22, 0.95, 0.55, .17}, {0.30, 0.95, 0.10, .19}, {0.24, 0.95, -0.36, .18}, {0.62, 0.72, 0.34, .18}, {0.70, 0.70, -0.10, .20},
+                        {0.60, 0.70, -0.52, .18}, {0.92, 0.36, 0.18, .16}, {0.95, 0.30, -0.26, .18}, {0.78, 0.36, -0.66, .16}, {0.99, -0.06, -0.04, .13},
+                        {0.80, 0.30, 0.62, .14}, {0.30, 0.55, -0.90, .15}, {0.92, -0.08, -0.45, .12}, {0.86, -0.02, 0.45, .11}};
+                    for (const auto& q : sp) spot(bodyEF, {q[0] * sd, q[1], q[2] + 0.05 * sd}, q[3]);
+                }
+                return;
+            }
             if (rig.jianzhou) {
                 // Slightly fuller rear saddle wrap ({0, 0.96, -0.34}, cos 0.36) joins the tail root cleanly
                 // while keeping chest, belly, and socks crisp white; bands stay strictly inside the saddle cap.
                 Vec3 saddleDir = nrm({0.0, 0.96, -0.34});
                 constexpr double saddleCos = 0.36;
-                fillEllipsoidCap(ctx, bodyEF, saddleDir, saddleCos, JIANZHOU_TABBY, 32);
+                fillEllipsoidCap(ctx, bodyEF, saddleDir, saddleCos, pal.tabby, 32);
                 drawJianzhouBands(ctx, bodyCenter, right, up, fwd,
                                   bodyR + 1.4, bodyR + 1.2, halfLen + bodyR + 1.5,
                                   saddleDir, saddleCos, pal.stripe, hi);
@@ -1858,7 +1982,7 @@ private:
         // over the cheek). Eliminates whole-leg threshold pops, silhouette-rim jumps, sibling-leg
         // mutual clipping, and curled-tail vs leg conflicts across all 360 degrees (Issue #8, #9, #18).
         auto paintCloserWhiteLegs = [&](bool frontPawsOverHead) {
-            ctx.setFillStyle(colWhite);
+            ctx.setFillStyle(colSock);
             for (int idx = 0; idx < 4; ++idx) {
                 const auto& lg = rig.legs[idx];
                 if (frontPawsOverHead && !lg.front) continue;
@@ -1869,8 +1993,8 @@ private:
                 // Front legs keep crisp lower-forearm socks; rear legs stay neatly on lower ankle & paw
                 // so hip/rump orange & black saddle markings remain smooth and continuous from 360 deg.
                 double tStart = lg.front ? 0.50 : (4.0 / 6.0);
-                double r0 = lg.front ? 6.2 : 6.0;
-                double r1 = lg.front ? 5.6 : 5.4;
+                double r0 = (lg.front ? 6.2 : 6.0) * bulk;
+                double r1 = (lg.front ? 5.6 : 5.4) * bulk;
 
                 auto legVis = [&](const Proj2& pt) -> double {
                     constexpr int kBodyMask    = (1 << PART_BODY);
@@ -1913,9 +2037,37 @@ private:
         // both ears FIRST and then paint the creamy-white skull + forehead patches on top —
         // leaving silky-smooth colored ear silhouettes seamlessly joined to the matching bangs!
         auto paintHeadAndEars = [&]() {
+            if (pat == PAT_POINT || pat == PAT_TUXEDO || pat == PAT_SPOTTED || pat == PAT_VAN) {
+                RGBA ear = (pat == PAT_POINT || pat == PAT_VAN) ? colOrange : pal.fur;
+                paintEarPatch(PART_EARL, ear);
+                paintEarPatch(PART_EARR, ear);
+                fillEllipsoidOutline(ctx, headEF, pal.fur, 36);
+                double k = 1.115;
+                EllipsoidFrame cap = makeEllipsoidFrame(rig.head,
+                    {rig.hx.x * (SKULL[0] * k), rig.hx.y * (SKULL[0] * k), rig.hx.z * (SKULL[0] * k)},
+                    {rig.hy.x * (SKULL[1] * k), rig.hy.y * (SKULL[1] * k), rig.hy.z * (SKULL[1] * k)},
+                    {rig.hz.x * (SKULL[2] * k), rig.hz.y * (SKULL[2] * k), rig.hz.z * (SKULL[2] * k)});
+                if (pat == PAT_POINT) { // masque, bord fondu
+                    RGBA soft{static_cast<uint8_t>((pal.fur.r + colOrange.r) / 2), static_cast<uint8_t>((pal.fur.g + colOrange.g) / 2), static_cast<uint8_t>((pal.fur.b + colOrange.b) / 2)};
+                    fillEllipsoidCap(ctx, cap, nrm({0.0, -0.08, 1.0}), 0.70, soft, 36);
+                    fillEllipsoidCap(ctx, cap, nrm({0.0, -0.10, 1.0}), 0.77, colOrange, 36);
+                } else if (pat == PAT_TUXEDO) { // museau
+                    fillEllipsoidCap(ctx, cap, nrm({0.0, -0.62, 0.78}), 0.83, colOrange);
+                } else if (pat == PAT_VAN) {
+                    fillEllipsoidCap(ctx, cap, nrm({0.74, 0.70, 0.14}), 0.60, colOrange);
+                    fillEllipsoidCap(ctx, cap, nrm({-0.74, 0.70, 0.14}), 0.60, colOrange);
+                } else {
+                    for (double sd : {1.0, -1.0}) {
+                        static constexpr double sp[][4] = {{0.16, 0.86, 0.48, .10}, {0.42, 0.80, 0.42, .09}, {0.12, 0.98, 0.05, .11}, {0.45, 0.80, -0.30, .13}, {0.14, 0.75, -0.66, .13},
+                                                           {0.86, 0.22, 0.10, .11}, {0.95, -0.20, 0.10, .10}, {0.70, 0.34, -0.60, .13}, {0.30, 0.20, -0.93, .13}};
+                        for (const auto& q : sp) spot(cap, {q[0] * sd, q[1], q[2]}, q[3]);
+                    }
+                }
+                return;
+            }
             if (rig.jianzhou) {
-                paintEarPatch(PART_EARL, JIANZHOU_TABBY);
-                paintEarPatch(PART_EARR, JIANZHOU_TABBY);
+                paintEarPatch(PART_EARL, pal.tabby);
+                paintEarPatch(PART_EARR, pal.tabby);
                 drawJianzhouHead(ctx, headEF, pal);
                 return;
             }
@@ -2047,6 +2199,18 @@ private:
         double c = clamp(G.happy, 0.0, 1.0);
         double h = clamp(G.dizzy, 0.0, 1.0);
 
+        auto star = [&](const DecalProjector& W, double cx, double cy, double r, int tips, double inner, RGBA col) {
+            Pts q;
+            for (int k = 0; k < 2 * tips; ++k) { double t = PI * k / tips, d = k % 2 ? r * inner : r; auto e = W.eval(cx + std::sin(t) * d, cy + std::cos(t) * d); if (e.ok) q.push_back({e.u, e.v}); }
+            if (q.size() < 5) return;
+            ctx.setFillStyle(col); tracePts(ctx, q, true); ctx.fill();
+        };
+        if (custom_ && g_look.pattern == PAT_STAR) { // étoile au milieu du front
+            auto W = makeDecal(rig, 0.0, 0.74);
+            double v = smooth(W.eval(0, 0).f, 0.05, 0.3);
+            if (v > 0.0) { ctx.setGlobalAlpha(baseAlpha * v); star(W, 0.0, 0.0, 6.0, 5, 0.48, pal.patch1); ctx.setGlobalAlpha(baseAlpha); }
+        }
+
         for (double side : {1.0, -1.0}) {
             auto W = makeDecal(rig, side * EYE_AZ + clamp(G.lookX, -1.0, 1.0) * 0.09,
                                EYE_EL + clamp(G.lookY, -1.0, 1.0) * 0.09);
@@ -2055,7 +2219,7 @@ private:
             ctx.setGlobalAlpha(baseAlpha * b);
             std::vector<DecalPt> qA;
             double i = std::max(c, 1.0 - smooth(a, 0.3, 0.55));
-            ctx.setStrokeStyle((h > 0.5 || i > 0.5) ? pal.lid : pal.eye);
+            ctx.setStrokeStyle((h > 0.5 || i > 0.5) ? pal.lid : (custom_ && side > 0 ? pal.eyeL : pal.eye));
 
             if (h > 0.5) {
                 int k = hi ? 44 : 30;
@@ -2069,6 +2233,20 @@ private:
                     qA.push_back(W.eval(std::cos(AA) * N * side, std::sin(AA) * N));
                 }
                 strokeDecal(ctx, qA, false, EYE_W * 0.92, minW);
+                continue;
+            }
+
+            if (custom_ && g_look.eyes == 1 && i <= 0.5) { // gros yeux noirs : reflet blanc et éclat en étoile
+                const double op = std::min(a, 1.0), rx = 9.0, ry = 10.6 * mix(0.35, 1.0, op) * (a > 1.0 ? a : 1.0);
+                std::vector<DecalPt> o;
+                for (int k = 0; k < 40; ++k) { double t = TAU * k / 40; o.push_back(W.eval(rx * std::cos(t), ry * std::sin(t))); }
+                Pts q; for (const auto& e : o) if (e.ok) q.push_back({e.u, e.v});
+                if (q.size() < 6) continue;
+                ctx.setFillStyle(RGBA::fromHex(0x15161C)); tracePts(ctx, q, true); ctx.fill();
+                if (lum(pal.fur) < 70) { ctx.setStrokeStyle(side > 0 ? pal.eyeL : pal.eye); strokeDecal(ctx, o, true, 1.2, minW); } // visible aussi sur un chat noir
+                Pts g; for (int k = 0; k < 20; ++k) { double t = TAU * k / 20; auto e = W.eval(-2.3 + 3.5 * std::cos(t), ry * 0.40 + 3.7 * op * std::sin(t)); if (e.ok) g.push_back({e.u, e.v}); }
+                if (g.size() > 5) { ctx.setFillStyle(RGBA::fromHex(0xFFFFFF)); tracePts(ctx, g, true); ctx.fill(); }
+                star(W, 1.8, -ry * 0.38, 5.0 * op, 4, 0.36, side > 0 ? pal.eyeL : pal.eye);
                 continue;
             }
 
@@ -2106,7 +2284,7 @@ private:
                     ctx.fill();
                 }
             }
-            strokeDecal(ctx, qA, true, EYE_W * mix(1.0, 1.12, c), minW);
+            strokeDecal(ctx, qA, true, EYE_W * mix(1.0, 1.12, c) * (i > 0.5 ? 1.0 : pal.eyeW), minW);
         }
         ctx.setGlobalAlpha(baseAlpha);
 
@@ -2278,6 +2456,259 @@ private:
             ctx.restore();
         }
         ctx.setGlobalAlpha(baseAlpha);
+    }
+
+    // ===== Ajout Lazuli : robe libre et accessoires =====
+    static CoatPalette customPalette() {
+        const CatLook& L = g_look;
+        CoatPalette p = BLACK_PAL;
+        p.fur = RGBA::fromHex(L.fur);
+        p.patch1 = p.tabby = p.stripe = RGBA::fromHex(L.m1);
+        p.patch2 = RGBA::fromHex(L.m2);
+        if (L.pattern == PAT_TABBY_WHITE) p.stripe = p.patch2;
+        if (L.pattern == PAT_SPOTTED) p.tabby = p.fur;
+        p.hasStripe = (L.pattern == PAT_TABBY);
+        double lf = lum(p.fur);
+        p.rim = lf < 70 ? shade(p.fur, 0.24) : shade(p.fur, -0.30);
+        p.eye = RGBA::fromHex(L.eyeR);
+        p.eyeL = RGBA::fromHex(L.eyeL);
+        double face = L.pattern == PAT_POINT || L.pattern == PAT_TABBY_WHITE ? lum(p.patch1) : lf;
+        p.hasPupil = face > 40;
+        p.pupil = RGBA::fromHex(0x1D0D04);
+        p.eyeW = face > 40 ? 1.35 : 1.0;
+        p.lid = face < 95 ? shade(p.eye, 0.25) : shade(p.fur, -0.78);
+        p.mouth = RGBA::fromHex(face < 40 ? 0xA32A38 : 0x7A1E2A);
+        p.pad = RGBA::fromHex(L.pad);
+        RGBA sp = shade(p.fur, lf < 70 ? 0.24 : -0.45);
+        p.spin1[0] = sp.r; p.spin1[1] = sp.g; p.spin1[2] = sp.b;
+        return p;
+    }
+
+    using Pts = std::vector<std::pair<double, double>>;
+    struct Shape { Pts p; RGBA c; double w = 0; }; // w > 0 : trait, sinon surface pleine
+    std::vector<Shape> acc_;
+    bool accBehind_ = false;
+    double accAlpha_ = 1.0;
+
+    static Pts hull(Pts p) {
+        std::sort(p.begin(), p.end());
+        Pts h(p.size() * 2);
+        size_t k = 0;
+        auto cr = [](auto& o, auto& a, auto& b) { return (a.first - o.first) * (b.second - o.second) - (a.second - o.second) * (b.first - o.first); };
+        for (size_t i = 0; i < p.size(); ++i) { while (k >= 2 && cr(h[k - 2], h[k - 1], p[i]) <= 0) --k; h[k++] = p[i]; }
+        for (size_t i = p.size() - 1, t = k + 1; i-- > 0;) { while (k >= t && cr(h[k - 2], h[k - 1], p[i]) <= 0) --k; h[k++] = p[i]; }
+        h.resize(k > 1 ? k - 1 : k);
+        return h;
+    }
+    static void tracePts(Canvas2D& ctx, const Pts& p, bool close) {
+        ctx.beginPath();
+        for (size_t i = 0; i < p.size(); ++i) i ? ctx.lineTo(p[i].first, p[i].second) : ctx.moveTo(p[i].first, p[i].second);
+        if (close) ctx.closePath();
+    }
+
+    // Le chapeau suit la tête en 3D : chaque pièce est l'enveloppe d'anneaux projetés.
+    void buildAccessories(const SolvedRig& rig, const CatPose& Q) {
+        acc_.clear();
+        if (!custom_ || !g_look.hat) return;
+        const Vec3 view{0.0, SE, CE};
+        accBehind_ = dot(rig.hy, view) < -0.2; // tête à l'envers : le chapeau passe derrière
+        accAlpha_ = 1.0 - clamp(Q.spinner.alpha, 0.0, 1.0); // laisse la place à la roue d'attente
+        const RGBA col = RGBA::fromHex(g_look.accent), dark = shade(col, -0.28), light = shade(col, 0.35), white = RGBA::fromHex(0xF7F4EE), gold = RGBA::fromHex(0xF0BE3C);
+        const double k = g_look.hat == 1 || g_look.hat == 6 ? 1.2 : 1.32; // agrandi à partir du crâne
+        auto at = [&](double x, double y, double z) { Proj2 q = project(rig.hp(x * (g_look.hat == 1 || g_look.hat == 6 ? 1.0 : k), 17.0 + (y - 17.0) * k, z * k)); return std::pair<double, double>{q.x, q.y}; };
+        auto ring = [&](double r, double y, double cx = 0, double cz = 0) { Pts o; for (int i = 0; i < 28; ++i) { double a = TAU * i / 28; o.push_back(at(cx + r * std::cos(a), y, cz + r * std::sin(a))); } return o; };
+        auto join = [](Pts a, const Pts& b) { a.insert(a.end(), b.begin(), b.end()); return hull(a); };
+        auto ball = [&](double x, double y, double z, double r, RGBA c) { auto o = at(x, y, z); r *= k; Pts p; for (int i = 0; i < 20; ++i) p.push_back({o.first + r * std::cos(TAU * i / 20), o.second + r * std::sin(TAU * i / 20)}); acc_.push_back({p, c}); };
+        auto flat = [&](double cx, double cy, double cz, auto fn, int n) { Pts p; for (int i = 0; i < n; ++i) { auto [x, y] = fn(TAU * i / n); p.push_back(at(cx + x * k, cy + y, cz)); } return p; };
+        switch (g_look.hat) {
+            case 1: // nœud sur l'oreille
+                for (double s : {1.0, -1.0}) acc_.push_back({flat(13, 22, 9, [&](double u) { return std::pair{s * 6.8 * (1 - std::cos(u)), 9.5 * std::sin(u) * std::sin(u / 2) + s * 2.0 * (1 - std::cos(u))}; }, 24), col});
+                ball(13, 22, 9.5, 3.0, dark);
+                break;
+            case 2: { // couronne
+                const int n = 40;
+                auto wall = [&](bool front) { Pts p, top; for (int i = 0; i <= n; ++i) { double a = (front ? 0 : PI) + PI * i / n; double x = 12 * std::cos(a), z = 12 * std::sin(a);
+                        double tooth = std::fabs(std::fmod(a / TAU * 7 + 0.25, 1.0) - 0.5) * 2; p.push_back(at(x, 16.5, z)); top.push_back(at(x * 1.12, 23 + 9 * tooth, z * 1.12)); }
+                    p.insert(p.end(), top.rbegin(), top.rend()); return p; };
+                acc_.push_back({wall(false), dark}); acc_.push_back({wall(true), col});
+                for (double a : {0.9, PI / 2, PI - 0.9}) ball(12.4 * std::cos(a), 20.5, 12.4 * std::sin(a), 1.5, white);
+                break; }
+            case 3: { // chapeau de fête
+                Pts tip{at(0, 46, 0)};
+                for (int i = 0; i < 5; ++i) acc_.push_back({join(ring(11 * (1 - i / 5.0), 16 + 30 * i / 5.0), tip), i % 2 ? white : col});
+                ball(0, 47, 0, 3.2, gold);
+                break; }
+            case 4: // sorcier
+                acc_.push_back({hull(ring(20, 17.5)), dark});
+                acc_.push_back({join(ring(11.6, 18), ring(10.4, 21.8)), gold});
+                acc_.push_back({join(ring(10.4, 21.8), ring(5.5, 34, 1, -2)), col});
+                acc_.push_back({join(ring(5.5, 34, 1, -2), Pts{at(10, 47, -5)}), col});
+                break;
+            case 5: // Noël
+                acc_.push_back({join(ring(12, 18), ring(7, 32, 3, -1)), col});
+                acc_.push_back({join(ring(7, 32, 3, -1), Pts{at(16, 35, 0), at(15, 31, 0)}), col});
+                acc_.push_back({join(ring(13.5, 16), ring(13.5, 20)), white});
+                ball(17, 32, 1, 3.6, white);
+                break;
+            case 6: // fleur
+                for (int i = 0; i < 5; ++i) { double a = TAU * i / 5 + 0.3; acc_.push_back({flat(14 + 5 * std::cos(a), 21 + 5 * std::sin(a), 10, [&](double u) { return std::pair{4.1 * std::cos(u), 4.1 * std::sin(u)}; }, 18), i % 2 ? col : shade(col, 0.12)}); }
+                ball(14, 21, 10.5, 2.5, gold);
+                break;
+            case 7: { // auréole
+                Pts p = ring(13, 47); p.push_back(p[0]);
+                acc_.push_back({p, col, 3.0}); acc_.push_back({p, light, 1.0});
+                break; }
+            case 8: // haut-de-forme
+                acc_.push_back({hull(ring(18, 17.5)), dark});
+                acc_.push_back({join(ring(11, 18), ring(11.3, 22.5)), white});
+                acc_.push_back({join(ring(11.3, 22.5), ring(12.5, 36)), col});
+                acc_.push_back({hull(ring(12.5, 36)), light});
+                break;
+            case 9: // béret
+                acc_.push_back({join(ring(12, 17), ring(18, 22, 3, -1)), dark});
+                acc_.push_back({join(ring(18.5, 22, 3, -1), ring(9, 28, 3, -1)), col});
+                acc_.push_back({Pts{at(3, 28, -1), at(3.5, 32, -1)}, dark, 1.8});
+                break;
+            case 11: // antennes : de la couleur du pelage
+                for (double s : {1.0, -1.0}) {
+                    const RGBA fur = RGBA::fromHex(g_look.fur);
+                    Pts o; for (int i = 0; i <= 14; ++i) { double t = i / 14.0; o.push_back(at(s * (4.5 + 7.5 * t * t), 15 + 21 * std::sin(t * 1.75), 8 + 3 * t)); }
+                    acc_.push_back({o, shade(fur, lum(fur) < 70 ? 0.3 : -0.35), 2.4});
+                    ball(s * 12, 35.5, 11, 3.0, shade(fur, 0.18));
+                }
+                break;
+            default: // petites cornes
+                for (double s : {1.0, -1.0}) { Pts o, in; for (int i = 0; i <= 12; ++i) { double t = i / 12.0, x = 9 + 7 * t - 5 * t * t, y = 16 + 20 * t, w = 3.6 * (1 - t); o.push_back(at(s * (x + w), y, 8 + 2 * t)); in.push_back(at(s * (x - w), y, 8 + 2 * t)); }
+                    o.insert(o.end(), in.rbegin(), in.rend()); acc_.push_back({o, col}); }
+        }
+    }
+    void outlineAccessories(Canvas2D& ctx) const { // même contour autocollant que le chat
+        if (acc_.empty()) return;
+        double a = ctx.globalAlpha();
+        ctx.setGlobalAlpha(a * accAlpha_);
+        ctx.setStrokeStyle(COL_STICKER);
+        for (const auto& s : acc_) { ctx.setLineWidth(s.w + 2 * OUTLINE_ISO); tracePts(ctx, s.p, s.w <= 0); ctx.stroke(); }
+        ctx.setGlobalAlpha(a);
+    }
+    void fillAccessories(Canvas2D& ctx, bool behind) const {
+        if (acc_.empty() || behind != accBehind_) return;
+        double a = ctx.globalAlpha();
+        ctx.setGlobalAlpha(a * accAlpha_);
+        for (const auto& s : acc_) {
+            if (s.w > 0) { ctx.setStrokeStyle(s.c); ctx.setLineWidth(s.w); tracePts(ctx, s.p, false); ctx.stroke(); }
+            else { // fin liseré : un bonnet blanc reste lisible sur un chat blanc
+                ctx.setStrokeStyle(shade(s.c, -0.22)); ctx.setLineWidth(1.1); tracePts(ctx, s.p, true); ctx.stroke();
+                ctx.setFillStyle(s.c); tracePts(ctx, s.p, true); ctx.fill();
+            }
+        }
+        ctx.setGlobalAlpha(a);
+    }
+
+    void drawNeck(Canvas2D& ctx, const SolvedRig& rig) const {
+        if (!g_look.neck) return;
+        const Vec3 view{0.0, SE, CE};
+        const RGBA col = RGBA::fromHex(g_look.accent), dark = shade(col, -0.28);
+        Vec3 n = nrm(sub(rig.head, rig.chest), {0, 1, 0});
+        Vec3 fwd = nrm(add(rig.hz, n, -dot(rig.hz, n)), {0, 0, 1});
+        Vec3 side = cross(n, fwd);
+        Vec3 c = lerpV(rig.chest, rig.head, 0.30);
+        double R = 15.2 * g_look.bulk(), th = g_look.neck == 3 ? 3.6 : 1.9;
+        constexpr int kHide = ((1 << 9) - 1) & ~(1 << PART_BODY);
+        auto dab = [&](double a, double down, double grow, double rad, double facingMin) -> std::pair<Proj2, double> {
+            Vec3 d = add(add({}, fwd, std::cos(a)), side, std::sin(a));
+            Proj2 q = project(add(add(c, d, R + grow), n, -down));
+            double vis = smooth(dot(d, view), facingMin, facingMin + 0.25) * (1.0 - occlusionAt(q.x, q.y, q.depth + 1.5, kHide, 2.2));
+            return {q, rad * vis};
+        };
+        auto dot2 = [&](Proj2 q, double r, RGBA cc) { if (r < 0.2) return; ctx.setFillStyle(cc); ctx.beginPath(); ctx.arc(q.x, q.y, r, 0.0, TAU); ctx.fill(); };
+        ctx.setFillStyle(col);
+        ctx.beginPath();
+        for (int i = 0; i < 72; ++i) {
+            auto [q, r] = dab(TAU * i / 72, 0.0, 0.0, th, -0.25);
+            if (r < 0.2) continue;
+            ctx.moveTo(q.x + r, q.y); ctx.arc(q.x, q.y, r, 0.0, TAU);
+        }
+        ctx.fill();
+        if (g_look.neck == 1) {
+            auto [q, r] = dab(0.0, 4.2, 1.5, 3.3, -0.1);
+            dot2(q, r, RGBA::fromHex(0xB98717)); dot2(q, r * 0.8, RGBA::fromHex(0xF4C94C));
+            if (r > 2.0) { ctx.setStrokeStyle(RGBA::fromHex(0x7A5510)); ctx.setLineWidth(0.8); ctx.beginPath(); ctx.moveTo(q.x - r * 0.55, q.y + 0.4); ctx.lineTo(q.x + r * 0.55, q.y + 0.4); ctx.stroke(); }
+        } else if (g_look.neck == 2) {
+            auto [q, r] = dab(0.0, 2.0, 1.5, 1.0, -0.1);
+            if (r > 0.1) {
+                Vec3 up = n;
+                Vec3 base = add(add(c, fwd, R + 1.5), n, -2.0);
+                for (double s : {1.0, -1.0}) {
+                    Pts p;
+                    for (auto [x, y] : {std::pair{0.0, 1.2}, {8.5, 5.0}, {9.5, 0.0}, {8.5, -5.0}, {0.0, -1.2}}) { Proj2 t = project(add(add(base, side, s * x * r), up, y * r)); p.push_back({t.x, t.y}); }
+                    ctx.setFillStyle(col); tracePts(ctx, p, true); ctx.fill();
+                }
+                dot2(q, 2.4 * r, dark);
+            }
+        } else if (g_look.neck == 4) { // gros nœud, étoile au centre
+            auto [q, r] = dab(0.0, 1.0, 2.0, 1.0, -0.1);
+            if (r > 0.1) {
+                const Vec3 base = add(add(c, fwd, R + 2.0), n, -1.0);
+                auto at = [&](double x, double y) { Proj2 t = project(add(add(base, side, x * r), n, y * r)); return std::pair<double, double>{t.x, t.y}; };
+                for (double s : {1.0, -1.0}) {
+                    Pts p, f;
+                    for (int i = 0; i < 28; ++i) { double t = TAU * i / 28, x = 7.6 * (1 - std::cos(t)), y = 8.6 * std::sin(t) * std::pow(std::fabs(std::sin(t / 2)), 0.7); p.push_back(at(s * x, y)); f.push_back(at(s * x * 0.62, y * 0.45)); }
+                    ctx.setStrokeStyle(shade(col, -0.45)); ctx.setLineWidth(1.6); tracePts(ctx, p, true); ctx.stroke();
+                    ctx.setFillStyle(col); ctx.fill();
+                    ctx.setFillStyle(dark); tracePts(ctx, f, true); ctx.fill();
+                }
+                Pts st; for (int k = 0; k < 10; ++k) { double t = PI * k / 5, d = k % 2 ? 2.7 : 5.4; st.push_back(at(std::sin(t) * d, std::cos(t) * d)); }
+                ctx.setStrokeStyle(shade(col, -0.45)); ctx.setLineWidth(1.6); tracePts(ctx, st, true); ctx.stroke();
+                ctx.setFillStyle(RGBA::fromHex(0xFFE27A)); ctx.fill();
+            }
+        } else { // pan d'écharpe
+            Pts p; double vis = 0;
+            for (auto [a, d, w] : {std::tuple{0.42, 0.0, 0.0}, {0.62, 13.0, 0.0}, {0.30, 14.0, 0.0}, {0.16, 1.0, 0.0}}) { (void)w; auto [q, r] = dab(a, d, 1.5, 1.0, -0.1); p.push_back({q.x, q.y}); vis += r / 4; }
+            if (vis > 0.6) { ctx.setFillStyle(dark); tracePts(ctx, p, true); ctx.fill(); }
+        }
+    }
+
+    void drawGlasses(Canvas2D& ctx, const SolvedRig& rig, bool hi) const {
+        if (!g_look.glasses) return;
+        const bool sun = g_look.glasses == 2;
+        const RGBA col = RGBA::fromHex(g_look.accent);
+        const double a = ctx.globalAlpha();
+        const int n = hi ? 40 : 28;
+        double front = smooth(makeDecal(rig, 0.0, EYE_EL).eval(0, 0).f, 0.02, 0.2);
+        for (double s : {1.0, -1.0}) {
+            auto W = makeDecal(rig, s * EYE_AZ, EYE_EL - 0.02, 1.2);
+            double vis = smooth(W.eval(0, 0).f, 0.08, 0.26);
+            if (vis <= 0.0) continue;
+            ctx.setGlobalAlpha(a * vis);
+            std::vector<DecalPt> q;
+            for (int i = 0; i < n; ++i) {
+                double t = TAU * i / n, cs = std::cos(t), sn = std::sin(t);
+                double k = sun ? 1.0 / std::pow(std::pow(std::fabs(cs), 3.4) + std::pow(std::fabs(sn), 3.4), 1 / 3.4) : 1.0;
+                q.push_back(W.eval(cs * 8.9 * k, sn * (sun ? 7.0 : 8.9) * k));
+            }
+            Pts p; for (const auto& d : q) if (d.ok) p.push_back({d.u, d.v});
+            if (p.size() > 5) {
+                ctx.setFillStyle(sun ? RGBA::fromFloatAlpha(20, 20, 26, 0.93) : RGBA::fromFloatAlpha(200, 225, 255, 0.16));
+                tracePts(ctx, p, true); ctx.fill();
+            }
+            ctx.setStrokeStyle(col);
+            strokeDecal(ctx, q, true, 1.7, 0.9);
+            std::vector<DecalPt> arm; // branche vers l'oreille
+            for (int i = 0; i <= 6; ++i) arm.push_back(makeDecal(rig, s * mix(EYE_AZ + 0.42, 1.45, i / 6.0), EYE_EL + 0.06, 1.2).eval(0, 0));
+            strokeDecal(ctx, arm, false, 1.5, 0.8);
+            if (sun) { // reflet
+                ctx.setStrokeStyle(RGBA::fromFloatAlpha(255, 255, 255, 0.55));
+                strokeDecal(ctx, {W.eval(-4.5, 1.0), W.eval(-1.5, 4.0)}, false, 1.3, 0.8);
+            }
+        }
+        if (front > 0.0) {
+            ctx.setGlobalAlpha(a * front);
+            ctx.setStrokeStyle(col);
+            std::vector<DecalPt> br;
+            for (int i = 0; i <= 4; ++i) br.push_back(makeDecal(rig, mix(-0.11, 0.11, i / 4.0), EYE_EL + 0.05, 1.2).eval(0, 0));
+            strokeDecal(ctx, br, false, 1.7, 0.9);
+        }
+        ctx.setGlobalAlpha(a);
     }
 
     template <typename PathFn>

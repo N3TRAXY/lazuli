@@ -24,8 +24,10 @@ Tant que `PC-DASHBOARD` est plus ancien que la version installée, Lazuli lance 
 | Fichier | Rôle |
 | --- | --- |
 | `lazuli/` | Fichiers ajoutés à Lazuli, aux mêmes chemins |
-| `lazuli/feat/curseur.js` | Lance, arrête et règle le chat (`curseurGet`, `curseurSet`) |
+| `lazuli/feat/curseur.js` | Lance, arrête et règle le chat (`curseurGet`, `curseurSet`, `curseurApercu`) |
 | `lazuli/ui/perso/curseur.js` | La page Curseur |
+| `lazuli/ui/perso/races.js` | Les 57 races et robes (ajouter une ligne = ajouter un chat, puis `moteur/vignettes.py`) |
+| `moteur/src/cat_look.h` | L’apparence libre : couleurs, motif, silhouette, poil, accessoires (16e ligne de `preferences.txt`) |
 | `lazuli/tools/curseur/LazuliCurseur.exe` | Le moteur compilé |
 | `lazuli/ui/perso/chats.css`, `chats.js`, `chats/` | Clins d’œil discrets aux chats dans toute l’interface (oreilles, chats, pelotes…), aux couleurs du thème, avec un bouton pour les couper |
 | `integrer.js` | Copie ces fichiers et modifie le menu, la recherche, l'anglais et « Quoi de neuf » |
@@ -38,7 +40,7 @@ Sous Windows, `moteur/build.ps1` (Visual Studio) crée `moteur/CatCursor.exe`, �
 À savoir :
 - Base : CatCursor Native, commit `ecc08c1`. Ajouts dans `moteur/src/main.cpp` : `--quit` (fermeture propre), `--lazuli <pid>` (pas d'icône à part, se ferme avec Lazuli), compilation avec MinGW.
 - Dessin du chat : `cat_rig.h`. Animations : `cat_clips.h`. Comportement : `cat_controller.h`.
-- Réglages : `preferences.txt` (dossier de données de Lazuli, `curseur/`), une valeur par ligne. Même ordre dans `feat/curseur.js` et `loadPrefsFromFile`.
+- Réglages : `preferences.txt` (dossier de données de Lazuli, `curseur/`), une valeur par ligne. Même ordre dans `feat/curseur.js` et `loadPrefsFromFile`. Après une écriture, `LazuliCurseur.exe --reload` les applique sans fermer le chat ; `--preview <png> "<apparence>" [1-4]` dessine un aperçu.
 - Pointeur de Windows bloqué ? `LazuliCurseur.exe --restore`.
 
 ## Testé et à faire

@@ -48,6 +48,7 @@ constexpr UINT WM_APP_MOUSE = WM_APP + 2;
 constexpr UINT WM_APP_GUARD_DEAD = WM_APP + 3;
 constexpr UINT WM_APP_WAKE  = WM_APP + 4;
 constexpr UINT WM_APP_CURSOR_ERROR = WM_APP + 5;
+constexpr UINT WM_APP_RELOAD = WM_APP + 6; // Ajout Lazuli : relire preferences.txt sans fermer le chat
 constexpr UINT kMsgDpiChanged = 0x02E0; // WM_DPICHANGED
 
 constexpr UINT IDM_COAT_BLACK  = 1001;
@@ -123,7 +124,9 @@ struct SpriteBox {
 SpriteBox spriteBoxForSize(int sizeVal) {
     if (sizeVal <= 55) return {200.0, 100.0, 127.0, 180.0};
     if (sizeVal <= 78) return {240.0, 120.0, 152.0, 220.0};
-    return {300.0, 150.0, 190.0, 300.0};
+    if (sizeVal <= 116) return {300.0, 150.0, 190.0, 300.0};
+    double k = sizeVal / 116.0; // Ajout Lazuli : tailles libres jusqu'à 160
+    return {std::ceil(300.0 * k), std::ceil(150.0 * k), std::ceil(190.0 * k), std::ceil(300.0 * k)};
 }
 
 // High-resolution monotonic clock in milliseconds
@@ -1142,6 +1145,7 @@ struct App {
         if (c == "orange")   return cat::CatCoat::Orange;
         if (c == "black")    return cat::CatCoat::Black;
         if (c == "jianzhou") return cat::CatCoat::Jianzhou;
+        if (c == "custom")   return cat::CatCoat::Custom;
         return cat::CatCoat::Calico;
     }
 
@@ -1149,6 +1153,7 @@ struct App {
         return (coat == cat::CatCoat::Orange)   ? "orange"
              : (coat == cat::CatCoat::Black)    ? "black"
              : (coat == cat::CatCoat::Jianzhou) ? "jianzhou"
+             : (coat == cat::CatCoat::Custom)   ? "custom"
                                                 : "calico";
     }
 
@@ -1158,7 +1163,7 @@ struct App {
         std::string c;
         int s = 0;
         if (!std::getline(f, c) || !(f >> s)) return false;
-        if (s == 55 || s == 78 || s == 116) {
+        if (s >= 40 && s <= 160) {
             coat = parseCoatName(c);
             sizeVal = s;
         }
@@ -1219,6 +1224,8 @@ struct App {
             pauseHotkeyEnabled = false;
             pauseHotkey = cat::kDefaultPauseHotkey;
         }
+        std::string look;
+        if (f >> std::ws && std::getline(f, look)) cat::g_look.parse(look);
         catAlpha = catAlphaTarget = 255.0 * (opacityPct / 100.0);
         return true;
     }
@@ -1237,7 +1244,7 @@ struct App {
             std::to_string(static_cast<int>(followSpeed)) + "\n" +
             (showPawprints ? "1\n" : "0\n") +
             (showPawPads ? "1\n" : "0\n") +
-            std::to_string(cat::packStoredHotkey(pauseHotkeyEnabled, pauseHotkey, false)) + "\n";
+            std::to_string(cat::packStoredHotkey(pauseHotkeyEnabled, pauseHotkey, false)) + "\n" + cat::g_look.str() + "\n";
 
         // Atomic write via sibling .tmp + FlushFileBuffers + MoveFileExW so AV locks / full disk never corrupt prefs.
         std::wstring tempPath = path + L".tmp";
@@ -1283,7 +1290,7 @@ struct App {
             return RegQueryValueExW(key, name, nullptr, &tp, reinterpret_cast<BYTE*>(&out), &sz) == ERROR_SUCCESS && tp == REG_DWORD;
         };
         DWORD v = 0;
-        if (readDword(L"Size", v) && (v == 55 || v == 78 || v == 116)) { sizeVal = static_cast<int>(v); anyLoaded = true; }
+        if (readDword(L"Size", v) && v >= 40 && v <= 160) { sizeVal = static_cast<int>(v); anyLoaded = true; }
         if (readDword(L"FpsCap", v) && (v == 0 || v == 30 || v == 60)) { fpsCap = static_cast<int>(v); anyLoaded = true; }
         if (readDword(L"CursorStyle", v) && v <= 4) {
             cursorStyle = (v == 2u) ? cat::CursorStyle::CatnipWand : static_cast<cat::CursorStyle>(v);
@@ -1706,6 +1713,32 @@ struct App {
         st.pauseHotkeyActive = pauseHotkeyActive;
         st.pauseHotkey = cat::formatHotkeyWide(pauseHotkey);
         return st;
+    }
+
+    // Ajout Lazuli : applique preferences.txt au chat déjà ouvert.
+    void reloadPrefs() {
+        const auto cur = cursorStyle;
+        const bool cap = hideFromCapture;
+        if (!loadPrefsFromFile(prefsPath())) return;
+        updateSpriteSizes();
+        if (ctrl) { ctrl->setFollowSpeed(followSpeed); ctrl->setFunAnimations(funAnimations); }
+        if (cursorStyle != cur) {
+            wandBx = wandBy = wandBvx = wandBvy = 0.0;
+            wandQx = wandQy = 0;
+            wandInited = false;
+            if (cursorStyle == cat::CursorStyle::SystemNative) restoreCursor();
+            else if (!suspended && drawn) applyCursor(dragging, true);
+        }
+        if (hideFromCapture != cap) applyCaptureVisibility();
+        if (yarnMode == YarnMode::Disabled) cancelYarnImmediately();
+        if (!showPawprints) clearPawprints(true);
+        if (!fadeOnTextSelect) { textHoverActive = false; textSelecting = false; typingActive = false; }
+        checkFullscreen();
+        if (!suspended && !closing && ctrl) {
+            double now = nowMs();
+            renderFrame(now);
+            armNextTimer(now);
+        }
     }
 
     void handleCommand(UINT cmdId) {
@@ -3125,6 +3158,9 @@ LRESULT CALLBACK msgWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 g_app->armNextTimer(now);
             }
             return 0;
+        case WM_APP_RELOAD:
+            if (g_app) g_app->reloadPrefs();
+            return 0;
         case WM_APP_CURSOR_ERROR:
             if (g_app && !g_app->closing) {
                 g_app->userPaused = true;
@@ -3194,6 +3230,38 @@ int runGuard(DWORD parentPid) {
     CloseHandle(hActive);
     CloseHandle(hParent);
     return 0;
+}
+
+// Ajout Lazuli : --preview <image.png> "<apparence>" [nombre de poses]. Fond transparent, poses côte à côte.
+int runPreview(const std::wstring& out, const std::string& look, int count) {
+    if (!cat::g_look.parse(look)) return 3;
+    struct Pose { cat::ClipId clip; double t, yaw, x, y; };
+    const Pose poses[] = {{cat::ClipId::Idle, 0.0, -32 * cat::DEG, 100, 132}, {cat::ClipId::Walk, 0.30, 62 * cat::DEG, 100, 132},
+                          {cat::ClipId::Idle, 0.40, 150 * cat::DEG, 100, 132}, {cat::ClipId::Sleep, 0.40, -30 * cat::DEG, 100, 126}};
+    count = std::clamp(count, 1, 4);
+    constexpr int N = 320;
+    const int W = N * count;
+    cat::CatRig rig;
+    const auto& clips = cat::CatClips::instance();
+    cat::Canvas2D canvas;
+    canvas.resize(N, N, nullptr);
+    std::vector<uint32_t> all(static_cast<size_t>(W) * N);
+    for (int i = 0; i < count; ++i) {
+        const Pose& s = poses[i];
+        cat::CatPose pose = clips.eval(s.clip, s.t, s.yaw, 1.0);
+        pose.root.yaw += s.yaw;
+        canvas.resetState();
+        canvas.clear();
+        canvas.save();
+        canvas.scale(N / 200.0, N / 200.0);
+        cat::CatRig::DrawOpts o;
+        o.x = s.x; o.y = s.y + 22; o.scale = 1.12;
+        o.coat = cat::CatCoat::Custom;
+        rig.draw(canvas, pose, o);
+        canvas.restore();
+        for (int y = 0; y < N; ++y) std::copy_n(canvas.pixels() + static_cast<size_t>(y) * N, N, all.data() + static_cast<size_t>(y) * W + static_cast<size_t>(i) * N);
+    }
+    return savePremulBgraAsPng(out, all.data(), W, N, false) ? 0 : 1;
 }
 
 int runRenderSamples(const std::wstring& outDir) {
@@ -4942,6 +5010,19 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
         DWORD r = p ? WaitForSingleObject(p, 4000) : WAIT_FAILED;
         if (p) CloseHandle(p);
         return r == WAIT_OBJECT_0 ? 0 : 1;
+    }
+    if (argc >= 2 && wcscmp(argv[1], L"--reload") == 0) { // 0 : reçu, 1 : aucun chat ouvert
+        freeArgs();
+        HWND w = FindWindowW(L"CatCursorMsgWnd", nullptr);
+        return w && PostMessageW(w, WM_APP_RELOAD, 0, 0) ? 0 : 1;
+    }
+    if (argc >= 4 && wcscmp(argv[1], L"--preview") == 0) {
+        std::wstring out = argv[2], l = argv[3];
+        int n = argc >= 5 ? _wtoi(argv[4]) : 4;
+        freeArgs();
+        std::string look;
+        for (wchar_t ch : l) look.push_back(ch < 128 ? static_cast<char>(ch) : '?');
+        return runPreview(out, look, n);
     }
     if (argc >= 3 && wcscmp(argv[1], L"--guard") == 0) {
         DWORD pid = static_cast<DWORD>(_wtoi(argv[2]));

@@ -1,4 +1,5 @@
 #pragma once
+#include "cat_look.h"
 
 #include "canvas2d.h"
 #include <array>
@@ -205,19 +206,19 @@ public:
 
         // Golden tail
         traceTail();
-        ctx.setStrokeStyle(RGBA::fromHex(0xE9B53A));
+        ctx.setStrokeStyle(RGBA::fromHex(g_look.yarn));
         ctx.setLineWidth(r * 0.135);
         ctx.stroke();
 
         // Golden ball clipped for strands
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0.0, TAU);
-        ctx.setFillStyle(RGBA::fromHex(0xE9B53A));
+        ctx.setFillStyle(RGBA::fromHex(g_look.yarn));
         ctx.fill();
         ctx.clip();
 
         // 3D rotated yarn strand lines
-        ctx.setStrokeStyle(RGBA::fromHex(0xB98717));
+        ctx.setStrokeStyle((g_look.yarn == 0xE9B53A ? RGBA::fromHex(0xB98717) : shade(RGBA::fromHex(g_look.yarn), -0.25)));
         ctx.setLineWidth(std::max(1.3, r * 0.085));
         ctx.beginPath();
         for (const auto& curve : strands_) {
