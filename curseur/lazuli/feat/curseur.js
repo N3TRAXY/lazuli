@@ -1,6 +1,6 @@
 // Curseur chat : un petit chat animé suit la souris (moteur natif tools/curseur/LazuliCurseur.exe, dérivé de CatCursor Native, licence MIT).
 // Le moteur est copié dans le dossier de données de Lazuli et lancé là : ses réglages (preferences.txt) restent à côté de lui
-// et survivent aux mises à jour. Ce fichier est la source de vérité unique, car le menu du chat (près de l'horloge) l'écrit aussi.
+// et survivent aux mises à jour. « --lazuli <pid> » : pas d'icône à part, et le chat se ferme si Lazuli disparaît.
 const fs = require('fs'), path = require('path');
 const { spawn } = require('child_process');
 const EXE = 'LazuliCurseur.exe';
@@ -47,11 +47,11 @@ async function launch() {
   try { install(); } catch (e) { error = 'Moteur du chat introuvable ou bloqué (antivirus ?) : ' + e.message; return; }
   stopping = false;
   await new Promise(r => {
-    const p = spawn(exe(), [], { cwd: dir(), detached: true, stdio: 'ignore' }); child = p; p.unref();
+    const p = spawn(exe(), ['--lazuli', String(process.pid)], { cwd: dir(), detached: true, stdio: 'ignore' }); child = p; p.unref();
     const t = setTimeout(r, 1200); // encore ouvert après 1,2 s : lancé
     const ended = (code, e) => {
       clearTimeout(t); if (child !== p) return r(); child = null;
-      if (!stopping) { if (code === 0) { cfg.on = false; saveCfg(); } else error = 'Le chat s’est arrêté' + (e ? ' : ' + e.message : ` (code ${code}).`); } // code 0 : fermé par son propre menu
+      if (!stopping) { if (code === 0) { cfg.on = false; saveCfg(); } else error = 'Le chat s’est arrêté' + (e ? ' : ' + e.message : ` (code ${code}).`); }
       tell(); r();
     };
     p.on('error', e => ended(-1, e)); p.on('exit', c => ended(c));

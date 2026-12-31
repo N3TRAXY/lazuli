@@ -953,6 +953,17 @@ UpdateCheckOutcome queryLatestReleaseWinHttp() {
 
 struct App* g_app = nullptr;
 
+// Ajout Lazuli : « --lazuli <pid> » = pas d'icône à part, et le chat se ferme avec Lazuli (même s'il plante).
+DWORD g_lazuliPid = 0;
+DWORD WINAPI lazuliWatcherProc(LPVOID param) {
+    if (HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, g_lazuliPid)) {
+        WaitForSingleObject(p, INFINITE);
+        CloseHandle(p);
+        PostMessageW(static_cast<HWND>(param), WM_CLOSE, 0, 0);
+    }
+    return 0;
+}
+
 struct App {
     HINSTANCE hInst = nullptr;
     HWND msgHwnd = nullptr;
@@ -1617,6 +1628,7 @@ struct App {
     }
 
     bool addTrayIconWithRetry() {
+        if (g_lazuliPid) return true; // piloté par Lazuli : aucune icône près de l'horloge
         for (int attempt = 0; attempt < 3; ++attempt) {
             if (attempt > 0) Sleep(500);
             addTrayIcon();
@@ -4960,6 +4972,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
         freeArgs();
         return runBench(hInst, sec);
     }
+    if (argc >= 3 && wcscmp(argv[1], L"--lazuli") == 0) g_lazuliPid = static_cast<DWORD>(_wtoi(argv[2]));
     freeArgs();
 
     // Single-instance mutex
@@ -5034,6 +5047,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
     }
 
     if (!app.addTrayIconWithRetry()) app.handleTrayUnavailable();
+    if (g_lazuliPid) {
+        if (HANDLE t = CreateThread(nullptr, 0, lazuliWatcherProc, app.msgHwnd, 0, nullptr)) CloseHandle(t);
+    }
     if (!app.closing) {
         app.clipListening = (AddClipboardFormatListener(app.msgHwnd) != FALSE);
         SetTimer(app.msgHwnd, IDT_FULLSCREEN_CHECK, 500, nullptr);

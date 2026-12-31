@@ -2,48 +2,46 @@
 
 Le chat animé de la vidéo TikTok. C'est [CatCursor Native](https://github.com/Nemo-TuTu/CatCursor-Native) (licence MIT), piloté depuis Lazuli.
 
-## L'installer dans Lazuli
+Dans Lazuli : **Personnalisation › Curseur** (à côté de l'Éclairage RGB, déplacé depuis « Mon PC »). Rien à installer à part : le chat est livré dans Lazuli 1.18.0.
 
-1. Sur GitHub, branche `claude/funny-gates-9s4ucn` : **Code › Download ZIP**, puis extraire tout.
-2. Double-clic sur `curseur/installer.bat`. Il vise `Bureau\PC-DASHBOARD` s'il existe, sinon la version installée.
-   Autre emplacement : glisser le dossier de Lazuli sur `installer.bat`.
-3. Quitter Lazuli (clic droit près de l'horloge › Quitter), le relancer.
-4. Réglages › Lazuli › Autres › **Curseur chat**.
-
-Pour l'enlever : éteindre le chat, puis `installer.bat --retirer`.
-Dans la version installée (sans PC-DASHBOARD), une mise à jour de Lazuli efface l'ajout : relancer `installer.bat`.
-
-## Reprendre le projet
+## Reprendre sur le PC
 
 ```
 git clone -b claude/funny-gates-9s4ucn https://github.com/N3TRAXY/lazuli
 ```
 
-Ouvrir ce dossier avec Claude Code et dire par exemple : « lis curseur/README.md et continue ».
+Ouvrir ce dossier avec Claude Code et dire : « lis curseur/README.md et continue ».
 
-| Dossier | Rôle |
+**À faire avant de publier une prochaine version depuis `PC-DASHBOARD`** (sinon elle n'aura pas le chat) :
+
+```
+node curseur/integrer.js "%USERPROFILE%\Desktop\PC-DASHBOARD" 1.18.0
+```
+
+Le script vérifie tout avant d'écrire et peut être relancé. Le numéro écrit la version dans `package.json` : si le dossier est déjà plus récent que 1.18.0, mettre son numéro à lui.
+Tant que `PC-DASHBOARD` est plus ancien que la version installée, Lazuli lance la version installée (`launcher.js`). Le dossier n'est ni modifié ni supprimé.
+
+| Fichier | Rôle |
 | --- | --- |
-| `lazuli/` | Fichiers copiés tels quels dans Lazuli, aux mêmes chemins |
+| `lazuli/` | Fichiers ajoutés à Lazuli, aux mêmes chemins |
 | `lazuli/feat/curseur.js` | Lance, arrête et règle le chat (`curseurGet`, `curseurSet`) |
-| `lazuli/ui/reglages/curseur.js` | La carte dans les réglages |
+| `lazuli/ui/perso/curseur.js` | La page Curseur |
 | `lazuli/tools/curseur/LazuliCurseur.exe` | Le moteur compilé |
+| `integrer.js` | Copie ces fichiers et modifie le menu, la recherche, l'anglais et « Quoi de neuf » |
+| `fabriquer-installateur.py` | Refait `Lazuli-Setup.exe` à partir de l'installateur publié |
 | `moteur/` | Code source C++ du moteur |
-| `installer.js`, `installer.bat` | Copie les fichiers et ajoute une ligne dans `ui/index.html` (copie d'avant : `index.html.avant-curseur`) |
 
-Recompiler le moteur : `moteur/build-linux.sh` (Linux ou WSL) écrit directement l'exe dans `lazuli/tools/curseur/`.
-Sous Windows, `moteur/build.ps1` (Visual Studio) crée `moteur/CatCursor.exe`, à copier par-dessus `LazuliCurseur.exe`.
+Recompiler le moteur : `moteur/build-linux.sh` (Linux ou WSL) écrit l'exe dans `lazuli/tools/curseur/`.
+Sous Windows, `moteur/build.ps1` (Visual Studio) crée `moteur/CatCursor.exe`, à copier par-dessus.
 
 À savoir :
-- Base : CatCursor Native, commit `ecc08c1`. Changements dans `moteur/src/main.cpp` : option `--quit` et compilation avec MinGW.
+- Base : CatCursor Native, commit `ecc08c1`. Ajouts dans `moteur/src/main.cpp` : `--quit` (fermeture propre), `--lazuli <pid>` (pas d'icône à part, se ferme avec Lazuli), compilation avec MinGW.
 - Dessin du chat : `cat_rig.h`. Animations : `cat_clips.h`. Comportement : `cat_controller.h`.
-- Les réglages sont dans `preferences.txt` (dossier de données de Lazuli, `curseur/`), une valeur par ligne. L'ordre doit rester le même dans `feat/curseur.js` et dans `loadPrefsFromFile`.
-- Le pointeur de Windows reste bloqué ? `LazuliCurseur.exe --restore`.
+- Réglages : `preferences.txt` (dossier de données de Lazuli, `curseur/`), une valeur par ligne. Même ordre dans `feat/curseur.js` et `loadPrefsFromFile`.
+- Pointeur de Windows bloqué ? `LazuliCurseur.exe --restore`.
 
 ## Testé et à faire
 
-Testé sous Linux (Wine et Electron) avec le code de Lazuli 1.17.2 : lancement, réglages, arrêt, installation, retrait.
+Testé sous Linux (Wine et Electron) : page, réglages, lancement, arrêt, fermeture si Lazuli disparaît, mise à jour 1.17.2 → 1.18.0.
 
 - [ ] Essayer sur un vrai Windows, surtout « Caché des captures » : l'autotest échoue sur ce point sous Wine.
-- [ ] Traduire en français le menu du chat près de l'horloge (anglais pour l'instant, `moteur/src/tray_menu.h`).
-- [ ] Ajouter les textes de la carte à `ui/langue-en.js`.
-- [ ] Publier dans une version de Lazuli : les fichiers doivent d'abord être dans `PC-DASHBOARD`.
