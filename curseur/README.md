@@ -27,6 +27,7 @@ Tant que `PC-DASHBOARD` est plus ancien que la version installée, Lazuli lance 
 | `lazuli/feat/curseur.js` | Lance, arrête et règle le chat (`curseurGet`, `curseurSet`) |
 | `lazuli/ui/perso/curseur.js` | La page Curseur |
 | `lazuli/tools/curseur/LazuliCurseur.exe` | Le moteur compilé |
+| `lazuli/ui/perso/chats.css`, `chats.js`, `chats/` | Clins d’œil discrets aux chats dans toute l’interface (oreilles, pattes, pelotes…), aux couleurs du thème, avec un bouton pour les couper |
 | `integrer.js` | Copie ces fichiers et modifie le menu, la recherche, l'anglais et « Quoi de neuf » |
 | `fabriquer-installateur.py` | Refait `Lazuli-Setup.exe` à partir de l'installateur publié |
 | `moteur/` | Code source C++ du moteur |

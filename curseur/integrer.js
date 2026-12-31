@@ -7,6 +7,7 @@ if (!dest || !fs.existsSync(path.join(dest, 'ui', 'index.html'))) { console.erro
 // [fichier, texte déjà présent si c'est fait, repère, remplacement]
 const EDITS = [
   ['ui/index.html', 'perso/curseur.js', '<script src="rgb/ambiances.js"></script>', '<script src="rgb/ambiances.js"></script>\n<script src="perso/curseur.js"></script>'],
+  ['ui/index.html', 'perso/chats.js', '<script src="langue.js"></script>', '<script src="langue.js"></script><link rel="stylesheet" href="perso/chats.css"><script src="perso/chats.js"></script>'],
   ['ui/socle/navigation.js', "['curseur', 'Curseur']", "['rgb', 'Éclairage RGB', [['rgb', 'Éclairage']]]", "['perso', 'Personnalisation', [['rgb', 'Éclairage RGB'], ['curseur', 'Curseur']]]"],
   ['ui/socle/menu.js', "['perf', 'audio', 'maint']", "['perf', 'audio', 'rgb', 'maint']", "['perf', 'audio', 'maint']"],
   ['ui/socle/icones.js', 'perso:', '    rgb: ', `    perso: '<circle cx="13.5" cy="6.5" r=".6"/><circle cx="17.5" cy="10.5" r=".6"/><circle cx="8.5" cy="7.5" r=".6"/><circle cx="6.5" cy="12.5" r=".6"/><path d="M12 2a10 10 0 1 0 0 20c.9 0 1.6-.7 1.6-1.7 0-.4-.2-.8-.4-1.1-.3-.3-.5-.7-.5-1.1a1.6 1.6 0 0 1 1.7-1.7h2A5.6 5.6 0 0 0 22 10.8C22 6 17.5 2 12 2z"/>',\n    rgb: `],
@@ -24,6 +25,8 @@ const EN = {
   'Caché en plein écran': 'Hidden in full screen', 'Pendant un jeu ou une vidéo en plein écran.': 'During a full-screen game or video.', 'Caché des captures': 'Hidden from captures', 'Tu le vois, mais il n’apparaît pas dans tes captures ni en direct.': 'You see it, but it doesn’t show in your captures or streams.',
   'Chat d’après CatCursor Native, de Nemo (licence MIT).': 'Cat based on CatCursor Native by Nemo (MIT license).', 'Le curseur chat ne répond pas.': 'The cat cursor is not responding.',
   'Un petit chat animé suit ta souris. À activer dans Personnalisation › Curseur, avec 4 pelages au choix.': 'A little animated cat follows your mouse. Turn it on in Personalization › Cursor, with 4 coats to choose from.',
+  'Clins d’œil aux chats': 'Cat touches', 'Dans l’interface': 'In the interface', 'Des oreilles, des pattes et des pelotes, discrètes, aux couleurs de ton thème.': 'Subtle ears, paws and yarn balls in your theme colors.',
+  'Des chats dans Lazuli': 'Cats in Lazuli', "Des oreilles, des pattes et des pelotes discrètes un peu partout. À couper dans Personnalisation › Curseur.": 'Subtle ears, paws and yarn balls here and there. Turn them off in Personalization › Cursor.',
   'Rubrique Personnalisation': 'Personalization section', "L'éclairage RGB et le curseur sont réunis au même endroit, dans le menu de gauche.": 'RGB lighting and the cursor are now together in the left menu.',
 };
 const cache = {}, rd = f => cache[f] ??= fs.readFileSync(path.join(dest, f), 'utf8'), err = [];
@@ -32,7 +35,7 @@ for (const [f, done, a, b] of EDITS) { const s = rd(f); if (s.includes(done)) co
 if (version) {
   const p = rd('package.json'); cache['package.json'] = p.replace(/("version":\s*")[^"]+/, '$1' + version);
   const n = rd('ui/reglages/nouveautes.js'), a = 'const WHATSNEW = {'; if (!n.includes(a)) err.push('nouveautes.js : repère introuvable');
-  else if (!n.includes(`'${version}': [`)) cache['ui/reglages/nouveautes.js'] = n.replace(a, () => a + `\n    '${version}': [\n      ["Curseur chat", "Un petit chat animé suit ta souris. À activer dans Personnalisation › Curseur, avec 4 pelages au choix."],\n      ["Rubrique Personnalisation", "L'éclairage RGB et le curseur sont réunis au même endroit, dans le menu de gauche."],\n    ],`);
+  else if (!n.includes(`'${version}': [`)) cache['ui/reglages/nouveautes.js'] = n.replace(a, () => a + `\n    '${version}': [\n      ["Curseur chat", "Un petit chat animé suit ta souris. À activer dans Personnalisation › Curseur, avec 4 pelages au choix."],\n      ["Rubrique Personnalisation", "L'éclairage RGB et le curseur sont réunis au même endroit, dans le menu de gauche."],\n      ["Des chats dans Lazuli", "Des oreilles, des pattes et des pelotes discrètes un peu partout. À couper dans Personnalisation › Curseur."],\n    ],`);
   // Dossier de travail du Bureau plus ancien que la version installée : on lance la version installée. Sinon il cacherait la mise à jour, qui se réinstallerait à chaque démarrage.
   const l = rd('launcher.js'), la = "    const src = fs.readFileSync(liveMain, 'utf8');";
   if (!l.includes('plus ancien que la version installée')) { if (l.split(la).length !== 2) err.push('launcher.js : repère introuvable'); else cache['launcher.js'] = l.replace(la, () => `    const ver = d => JSON.parse(fs.readFileSync(path.join(d, 'package.json'), 'utf8')).version.split('.').map(Number), a = ver(LIVE), b = ver(__dirname);\n    for (let i = 0; i < 3; i++) if (a[i] !== b[i]) { if (a[i] < b[i]) { console.log('[lazuli] dossier du Bureau plus ancien que la version installée : ignoré'); return false; } break; }\n` + la); }
