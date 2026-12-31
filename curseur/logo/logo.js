@@ -4,16 +4,19 @@ const fs = require('fs'), path = require('path');
 const T = { pro: ['#b3a7ff', '#8b7bff', '#4b38c9'], rubis: ['#ff5f7f', '#e3264f', '#8f0f2c'], acier: ['#ffcf7d', '#f0a63a', '#a8640c'], verre: ['#b3cbff', '#7aa2ff', '#3a5fc4'], bordeaux: ['#ff86bd', '#e8458f', '#8e1f55'], clair: ['#86a6ff', '#3b6ef5', '#1c3fae'], edito: ['#f0a488', '#d97757', '#8f4227'], marque: ['#7f9dff', '#2b5cff', '#1431a8'] };
 // petit = 16 à 32 px : fleur et coussinets plus gros, sans tige ni feuille
 function svg([a, b, c], petit) {
-  const el = (x, y, rx, ry, r = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}"${r ? ` transform="rotate(${r} ${x} ${y})"` : ''}/>`;
-  const patte = el(-10.8, -5, 5, 6.2, -24) + el(-3.9, -11, 5, 6.4, -7) + el(3.9, -11, 5, 6.4, 7) + el(10.8, -5, 5, 6.2, 24) + el(0, 3, 13.4, 11.5) + '<path d="M-10 6H10L11.5 50H-11.5Z"/>';
-  const q = petit ? 1.18 : 1, rose = el(-10.4, -5.4, 2.5 * q, 3.3 * q, -24) + el(-3.8, -11.4, 2.5 * q, 3.4 * q, -7) + el(3.8, -11.4, 2.5 * q, 3.4 * q, 7) + el(10.4, -5.4, 2.5 * q, 3.3 * q, 24) + '<path d="M0 -3.2C3.6 -3.2 5.2 .2 7 2.4C9.2 5.2 7.4 9 4 8.6C2.4 8.4 1.4 7.8 0 7.8C-1.4 7.8 -2.4 8.4 -4 8.6C-7.4 9 -9.2 5.2 -7 2.4C-5.2 .2 -3.6 -3.2 0 -3.2Z"/>';
+  // patte de profil, tendue vers la fleur : bras fin, trois doigts ronds au bout, coussinets tournés vers le bas
+  const el = (x, y, rx, ry, r = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${r} ${x} ${y})"/>`;
+  const patte = '<path d="M-2 62C6 52 11 43 15.5 34C18 28.5 22 24 27 22L35 38C31 41 28 42 25.5 45C21 51 17 60 14 70Z"/>' + el(28, 30.5, 9.6, 9.2, -15) + el(33, 22.8, 6.2, 5, -20) + el(38.2, 28.6, 6.2, 5, 8) + el(35.6, 35.6, 6, 4.8, 32);
+  const rose = petit ? el(36.4, 23.2, 2.5, 2.3) + el(41, 29.6, 2.5, 2.4) + el(37.6, 37, 2.5, 2.3) + el(28.6, 35, 4.6, 3.8, 35) : el(36.2, 22.9, 2.2, 2.7, 20) + el(41.4, 29.6, 2.1, 2.7, 22) + el(37.8, 37.4, 2.2, 2.6, 50) + el(28.4, 35.2, 4.6, 3.7, 38);
+  const doigts = petit ? '' : '<path d="M35.4 26.8C33.4 26 31.6 26.2 30 27.2M36 32.6C34 31.6 32.4 31.2 30.6 31.4" fill="none" stroke="#5a5a64" stroke-width="1.2" stroke-linecap="round"/>';
   const petales = [0, 72, 144, 216, 288].map(r => `<ellipse cx="0" cy="-5.2" rx="3.9" ry="4.6" transform="rotate(${r})"/>`).join('');
   const fleur = `${petit ? '' : '<path d="M1 4C4 14 4.5 24 0 36" fill="none" stroke="#0b0b0d" stroke-width="5" stroke-linecap="round"/><path d="M1 4C4 14 4.5 24 0 36" fill="none" stroke="#5fd38a" stroke-width="2.4" stroke-linecap="round"/><path d="M3.4 19C6 13.5 10 13 12.5 14C11.5 18.5 8 20.5 3.4 19Z" fill="#5fd38a" stroke="#0b0b0d" stroke-width="1.3"/>'}<g fill="#0b0b0d" stroke="#0b0b0d" stroke-width="${petit ? 3 : 2.8}">${petales}</g><g fill="#fff">${petales}</g><circle r="3.3" fill="#ffc83d"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".45" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient><clipPath id="c"><path d="M20 2H44L62 20V44L44 62H20L2 44V20Z"/></clipPath></defs>
   <g clip-path="url(#c)"><path d="M0 0H64V64H0Z" fill="url(#g)"/>
   <path d="M20 2H44L32 16ZM62 20V44L48 32Z" fill="#fff" fill-opacity=".16"/><path d="M20 62H44L32 48ZM2 20V44L16 32Z" fill="#000" fill-opacity=".14"/>
-  <g transform="translate(26 36) rotate(24)"><g fill="#fff" stroke="#fff" stroke-width="${petit ? 5 : 4.6}" stroke-linejoin="round">${patte}</g><g fill="#0b0b0d">${patte}</g><g fill="#ff9fb8">${rose}</g></g>
-  <g transform="translate(${petit ? '47 17.5' : '47.5 18'}) rotate(14) scale(${petit ? 1.12 : .95})">${fleur}</g></g></svg>
+  <g fill="#fff" stroke="#fff" stroke-width="${petit ? 5 : 4.6}" stroke-linejoin="round">${patte}</g>
+  <g transform="translate(${petit ? '49.5 20.5' : '50 20.5'}) rotate(${petit ? 14 : 16}) scale(${petit ? 1.12 : .98})">${fleur}</g>
+  <g fill="#0b0b0d">${patte}</g><g fill="#ff9fb8">${rose}</g>${doigts}</g></svg>
 `;
 }
 function ico(l) { const h = Buffer.alloc(6 + 16 * l.length); h.writeUInt16LE(1, 2); h.writeUInt16LE(l.length, 4); let o = h.length; l.forEach(([s, b], i) => { const p = 6 + 16 * i; h[p] = h[p + 1] = s & 255; h.writeUInt16LE(1, p + 4); h.writeUInt16LE(32, p + 6); h.writeUInt32LE(b.length, p + 8); h.writeUInt32LE(o, p + 12); o += b.length; }); return Buffer.concat([h, ...l.map(x => x[1])]); }
