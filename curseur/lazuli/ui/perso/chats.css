@@ -2,14 +2,10 @@
    Tout est coupé par html.sans-chats (perso/chats.js, bouton dans Personnalisation → Curseur). Décor seulement : rien n'est cliquable. */
 /* Menu : deux oreilles sur la rubrique ouverte */
 html:not(.sans-chats) .side .nv.on::after { content: ""; position: absolute; left: 12px; bottom: 100%; width: 42px; height: 9.5px; background: inherit; -webkit-mask: url(chats/oreilles.svg) center bottom / contain no-repeat; pointer-events: none; }
-/* dans une famille ouverte : à droite, pour ne pas toucher l'icône du dessus ; la liste laisse dépasser les oreilles de sa première ligne */
+/* un peu d'air au-dessus et passage au premier plan : les oreilles ne touchent ni l'icône du dessus ni ne sont recouvertes ; la liste d'une famille ouverte les laisse dépasser */
+html:not(.sans-chats) .side .nv.on { margin-top: 7px; z-index: 2; }
 html:not(.sans-chats, .nav-mini) .side .nv-fam.open > .nv-fl { overflow: clip !important; overflow-clip-margin: 10px; }
-html:not(.sans-chats, .nav-mini) .side .nv-fl .nv.on::after { left: auto; right: 14px; }
 html.nav-mini:not(.sans-chats) .side .nv.on::after { left: calc(50% - 21px); }
-/* Bas du menu : un chat roulé en boule, à peine visible */
-html:not(.sans-chats) #nv-fold { position: relative; }
-html:not(.sans-chats) #nv-fold::after { content: ""; position: absolute; right: 12px; bottom: calc(100% - 8px); width: 58px; height: 37px; background: var(--tx3); opacity: .45; -webkit-mask: url(chats/dort.svg) center bottom / contain no-repeat; pointer-events: none; }
-html.nav-mini:not(.sans-chats) #nv-fold::after { right: calc(50% - 20px); width: 40px; height: 26px; }
 /* Attente : une pelote qui roule */
 html:not(.sans-chats) .spin { border: 0; border-radius: 0; width: 17px; height: 17px; min-width: 17px; max-width: 17px; max-height: 17px; background: var(--amber); -webkit-mask: url(chats/pelote.svg) center / contain no-repeat; animation-duration: 1.3s; vertical-align: -4px; }
 /* « Aucun… » : un chat dans un carton */
@@ -17,7 +13,7 @@ html:not(.sans-chats) .lz-empty::before { width: 80px !important; height: 64px !
 html:not(.sans-chats) .lz-empty.lz-empty-compact::before { width: 50px !important; height: 40px !important; }
 /* « Rien à faire » : il dort */
 html:not(.sans-chats) .td-0 { position: relative; padding-right: 140px; }
-html:not(.sans-chats) .td-0::after { content: ""; position: absolute; right: 24px; top: 50%; translate: 0 -50%; width: 84px; height: 54px; background: var(--amber); opacity: .8; -webkit-mask: url(chats/dort.svg) center / contain no-repeat; }
+html:not(.sans-chats) .td-0::after { content: ""; position: absolute; right: 24px; top: 50%; translate: 0 -50%; width: 84px; height: 54px; background: var(--tx3); opacity: .6; -webkit-mask: url(chats/dort.svg) center / contain no-repeat; }
 /* Questions : des oreilles sur la fenêtre ; coup de griffes sur un bouton risqué */
 html:not(.sans-chats) #lzask > div { position: relative; }
 html:not(.sans-chats) #lzask > div::before { content: ""; position: absolute; left: 34px; bottom: 100%; width: 88px; height: 20px; background: var(--solid, #1d2129); -webkit-mask: url(chats/oreilles.svg) center bottom / contain no-repeat; pointer-events: none; }
@@ -25,8 +21,6 @@ html:not(.sans-chats) #lzask button.dgr { position: relative; overflow: hidden; 
 html:not(.sans-chats) #lzask button.dgr::after { content: ""; position: absolute; right: 1px; top: 0; width: 12px; height: 100%; background: #fff; opacity: .28; -webkit-mask: url(chats/griffes.svg) center / contain no-repeat; pointer-events: none; }
 /* Boutons principaux : des oreilles au survol */
 html:not(.sans-chats) :is(#main, .wl, #update, #ui-upd) button.b.p:not(:disabled) { position: relative; }
+html:not(.sans-chats) :is(#main, .wl, #update, #ui-upd) button.b.p:not(:disabled):hover { z-index: 2; }
 html:not(.sans-chats) :is(#main, .wl, #update, #ui-upd) button.b.p:not(:disabled)::after { content: ""; position: absolute; left: 10px; bottom: 100%; width: 31px; height: 7px; background: var(--amber); -webkit-mask: url(chats/oreilles.svg) center bottom / contain no-repeat; transform: scaleY(0); transform-origin: bottom; transition: transform .16s ease; pointer-events: none; }
 html:not(.sans-chats) :is(#main, .wl, #update, #ui-upd) button.b.p:not(:disabled):hover::after { transform: none; }
-/* Fond : pelotes et poissons, très pâles, entre les fleurs */
-html:not(.sans-chats) body::after { content: ""; position: fixed; inset: 190px 0 0 220px; z-index: 0; pointer-events: none; opacity: .055; background: var(--amber); -webkit-mask: url(chats/decor.svg) 0 0 / 620px; }
-html.nav-mini:not(.sans-chats) body::after { left: 72px; }
