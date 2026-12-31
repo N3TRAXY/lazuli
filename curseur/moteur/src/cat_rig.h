@@ -2617,7 +2617,7 @@ private:
         Vec3 fwd = nrm(add(rig.hz, n, -dot(rig.hz, n)), {0, 0, 1});
         Vec3 side = cross(n, fwd);
         Vec3 c = lerpV(rig.chest, rig.head, 0.30);
-        double R = 15.2 * g_look.bulk(), th = g_look.neck == 3 ? 3.6 : 1.9;
+        double R = 15.2 * mix(std::min(1.0, g_look.bulk()), g_look.bulk(), smooth(rig.chest.y - rig.root.y, 14.0, 21.0)), th = g_look.neck == 3 ? 3.6 : 1.9;
         constexpr int kHide = ((1 << 9) - 1) & ~(1 << PART_BODY);
         auto dab = [&](double a, double down, double grow, double rad, double facingMin) -> std::pair<Proj2, double> {
             Vec3 d = add(add({}, fwd, std::cos(a)), side, std::sin(a));
