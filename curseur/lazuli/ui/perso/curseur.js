@@ -29,7 +29,7 @@
       ${sw('on', 'Afficher le chat', 'Il suit ta souris, réagit aux clics, joue avec une pelote et s’endort quand tu ne bouges plus.')}
       <p class="tip" id="cur-err" role="alert" hidden></p>
       <div class="cur-ap"><img id="cur-ap" class="seul" src="perso/races/noir.png" alt="Aperçu de ton chat"></div>
-      ${row('Fluffy', 'À gauche le poil ras, à droite la boule de poils.', `<span class="cur-rg"><input type="range" data-lkr="poil" data-u=" %" min="0" max="100" aria-label="Fluffy"><b data-cur-out="poil"></b></span>`)}
+      ${row('Fluffy', 'À gauche il est tout fin, à droite tout rond et tout doux.', `<span class="cur-rg"><input type="range" data-lkr="poil" data-u=" %" min="0" max="100" aria-label="Fluffy"><b data-cur-out="poil"></b></span>`)}
       <div class="row" style="gap:8px"><button class="b" id="cur-hasard">Au hasard</button><button class="b" id="cur-nu">Retirer les accessoires</button><button class="b" id="cur-retour">Couleurs d’origine</button></div></div>
     <div class="card" id="cur-races"><h2>Race</h2>${groupe('Chats de gouttière', 'noir', 'creme')}${groupe('Chats de race', 'siamois', 'bobtail')}${groupe('Chats imaginaires', 'alien', 'lazuli')}</div>
     <div class="card"><h2>Couleurs</h2><p class="muted" style="margin:0">Pars d’une race, puis change ce que tu veux.</p>

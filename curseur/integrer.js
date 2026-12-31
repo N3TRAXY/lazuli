@@ -18,7 +18,7 @@ const EDITS = [
 ];
 const EN = {
   "Alien": "Alien", "Étoile": "Star", "Yeux": "Eyes", "Normaux": "Normal", "Étoilés": "Starry", "Antennes": "Antennae", "Nœud étoilé": "Star bow",
-  "Fluffy": "Fluffy", "À gauche le poil ras, à droite la boule de poils.": "Left is hairless, right is a ball of fur.",
+  "Fluffy": "Fluffy", "À gauche il est tout fin, à droite tout rond et tout doux.": "Left is slim, right is round and soft.",
   "Race": "Breed", "Couleurs": "Colors", "Motif": "Pattern", "Silhouette": "Shape", "Accessoires": "Accessories", "Comportement": "Behavior", "Chats de gouttière": "House cats", "Chats de race": "Pedigree cats",
   "Chats imaginaires": "Imaginary cats", "Aperçu de ton chat": "Preview of your cat", "Au hasard": "Random", "Retirer les accessoires": "Remove accessories", "Couleurs d’origine": "Original colors", "Pars d’une race, puis change ce que tu veux.": "Start from a breed, then change whatever you like.", "Deuxième couleur": "Second color", "Troisième couleur": "Third color",
   "Œil droit": "Right eye", "Œil gauche": "Left eye", "Coussinets": "Paw pads", "Pelote": "Yarn ball", "Uni": "Solid", "Tigré": "Tabby", "Tigré et blanc": "Tabby and white", "Siamois": "Siamese",

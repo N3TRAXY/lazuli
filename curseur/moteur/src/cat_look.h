@@ -25,7 +25,7 @@ struct CatLook {
     int eyes = 0;    // 0 normaux, 1 gros yeux noirs étoilés
 
     double fluff() const { return coat > 20 ? (coat - 20) / 80.0 : 0.0; } // 0 à 1 au-delà du poil court
-    double bulk() const { return coat < 20 ? 0.88 + 0.006 * coat : 1.0 + 0.24 * fluff(); }
+    double bulk() const { return coat < 20 ? 0.88 + 0.006 * coat : 1.0 + 0.42 * fluff(); }
 
     // Tout ou rien : une ligne abîmée laisse l'apparence d'avant.
     bool parse(const std::string& line) {

@@ -344,7 +344,10 @@ private:
         static double tailR(double i) {
             double r = mix(TAIL_R0, TAIL_R1, std::pow(i / TAIL_N, 0.9));
             if (!custom_) return r;
-            r += 2.6 * g_look.fluff() * std::sin(PI * clamp(0.12 + 0.76 * i / TAIL_N, 0.0, 1.0));
+            { // poil long : queue en plumeau, ronde au bout
+                double t = clamp(i / TAIL_N, 0.0, 1.0), gros = g_look.tail == 1 ? 4.2 : (g_look.tail == 2 ? 3.5 : 8.0);
+                r += gros * g_look.fluff() * std::sin(PI * std::pow(0.04 + 0.80 * t, 1.25));
+            }
             switch (g_look.tail) {
                 case 1: return r + 4.6 * std::sin(PI * clamp(std::pow(i / TAIL_N, 0.85), 0.0, 1.0)) + 1.6 * i / TAIL_N;
                 case 2: return mix(TAIL_R0, 3.4, i / TAIL_N);
@@ -685,12 +688,10 @@ private:
         double S = mix(14.6, 16.4, G) * qA * bulk;
         double U = mix(10.6, 12.6, G) * bulk;
         int m = hi ? 10 : 5, D = hi ? 8 : 3;
-        torso_.clear();
         for (int N = 0; N <= m; ++N) {
             double O = static_cast<double>(N) / m;
             double H = (1 - O) * (1 - O) * I + 2 * O * (1 - O) * E + O * O * S;
             pushSphere(PART_BODY, bez(rig.pelvis, rig.mid, rig.chest, O), H, true, X);
-            if (custom_ && (!hi || N % 2 == 0)) torso_.push_back({bez(rig.pelvis, rig.mid, rig.chest, O), H});
         }
         for (int N = 1; N <= D; ++N) {
             double O = static_cast<double>(N) / D;
@@ -753,7 +754,7 @@ private:
         b = ellCount_;
         const double fl = custom_ ? g_look.fluff() : 0.0; // poil long : joues rondes
         const bool fluffy = fl > 0.0;
-        const double jr = mix(0.72, 1.12, fl);
+        const double jr = mix(0.72, 1.30, fl);
         if (fluffy) pushAxisEll(PART_SKULL, rig.hp(15.5, -8.5, -1.0), rig.hx, rig.hy, rig.hz, 13.5 * jr, 10.0 * jr, 12.0 * jr);
         pushAxisEll(PART_SKULL, rig.head, rig.hx, rig.hy, rig.hz, SKULL[0], SKULL[1], SKULL[2]);
         if (fluffy) pushAxisEll(PART_SKULL, rig.hp(-15.5, -8.5, -1.0), rig.hx, rig.hy, rig.hz, 13.5 * jr, 10.0 * jr, 12.0 * jr);
@@ -915,7 +916,6 @@ private:
             minY = std::min(minY, ey_[i] - ry);
             maxY = std::max(maxY, ey_[i] + ry);
         }
-        if (custom_ && g_look.fluff() > 0.0) { minX -= 20; maxX += 20; minY -= 20; maxY += 20; } // place pour les mèches
         uq_ = (scale > 3.0) ? 0.55 : clamp(3.2 / scale, 1.0, 1.25);
         mq_ = std::floor((minX - SDF_PAD) / uq_) * uq_;
         qV_ = std::floor((minY - SDF_PAD) / uq_) * uq_;
@@ -1137,54 +1137,6 @@ private:
                     xA_[I] = static_cast<float>(mix(eA_[I], xA_[I], smooth(std::sqrt(u), 4.0, 12.0)));
                 }
                 xA_[I] = smin(xA_[I], W[I], 5.0f);
-            }
-        }
-        blurSDF(xA_.data(), 1, nullptr);
-        if (custom_ && g_look.fluff() > 0.0) stampTufts(rig, X);
-    }
-
-    // Mèches de poil ancrées sur le corps en 3D : seules celles du bord dépassent, sans scintiller quand le chat bouge.
-    std::vector<std::pair<Vec3, double>> torso_;
-    void stampTufts(const SolvedRig& rig, double floorY) {
-        const double f = g_look.fluff();
-        auto tuft = [&](Vec3 base, Vec3 dir, double len, double w) {
-            Vec3 tip = add(base, dir, len);
-            tip.y = std::max(tip.y, floorY + 3.0);
-            const Proj2 a = project(base), b = project(tip);
-            const double bx = b.x - a.x, by = b.y - a.y, bb = std::max(1e-6, bx * bx + by * by), pad = w + 16.0;
-            const int x0 = std::max(0, static_cast<int>((std::min(a.x, b.x) - pad - mq_) / uq_)), x1 = std::min(FA_ - 1, static_cast<int>((std::max(a.x, b.x) + pad - mq_) / uq_) + 1);
-            const int y0 = std::max(0, static_cast<int>((std::min(a.y, b.y) - pad - qV_) / uq_)), y1 = std::min(pA_ - 1, static_cast<int>((std::max(a.y, b.y) + pad - qV_) / uq_) + 1);
-            for (int j = y0; j <= y1; ++j) for (int i = x0; i <= x1; ++i) {
-                const double px = mq_ + i * uq_ - a.x, py = qV_ + j * uq_ - a.y, t = clamp((px * bx + py * by) / bb, 0.0, 1.0);
-                const double dx = px - t * bx, dy = py - t * by, d = std::sqrt(dx * dx + dy * dy) - w * (1.0 - 0.72 * t);
-                float& o = xA_[j * FA_ + i];
-                const double k = std::max(0.0, 1.6 - std::fabs(d - o));
-                o = static_cast<float>(std::min(static_cast<double>(o), d) - k * k / 6.4);
-            }
-        };
-        // corps : couché vers l'arrière et un peu vers le bas
-        const Vec3 ax = nrm(sub(rig.pelvis, rig.chest), {0, 0, -1});
-        const Vec3 u = nrm(cross(ax, std::fabs(ax.y) > 0.9 ? Vec3{0, 0, 1} : Vec3{0, 1, 0}), {1, 0, 0}), v = cross(ax, u);
-        for (size_t r = 0; r < torso_.size(); r += 2) for (int i = 0; i < 8; ++i) {
-            const double a = TAU * (i + (r % 4) * 0.25) / 8;
-            const Vec3 n = add(add({}, u, std::cos(a)), v, std::sin(a));
-            const double R = torso_[r].second;
-            tuft(add(torso_[r].first, n, R * 0.72), nrm(add(add(n, ax, 0.75), {0, -1, 0}, 0.35), n), R * 0.32 + 9.5 * f, 8.0);
-        }
-        // joues, menton et sommet du crâne
-        for (double s : {1.0, -1.0}) for (auto [x, y, dx, dy, l] : {std::tuple{18.0, -3.0, 1.0, -0.15, 20.0}, {17.0, -11.0, 1.0, -0.65, 20.0}}) {
-            const Vec3 d = sub(rig.hp(s * dx, dy, -0.15), rig.head);
-            tuft(rig.hp(s * x, y, y > 0 ? 2.0 : -1.0), nrm(d, {0, 1, 0}), l * (0.35 + 0.55 * f), 7.0);
-        }
-        // queue : en plumeau vers le bout
-        for (int i = 2; i <= TAIL_N; i += 2) {
-            const Vec3 t = nrm(sub(rig.tail[i], rig.tail[i - 1]), {0, 1, 0});
-            const Vec3 p = nrm(cross(t, std::fabs(t.y) > 0.9 ? Vec3{0, 0, 1} : Vec3{0, 1, 0}), {1, 0, 0}), q = cross(t, p);
-            const double R = SolvedRig::tailR(i), len = g_look.tail == 2 ? 0.5 : 1.0;
-            for (int k = 0; k < 5; ++k) {
-                const double a = TAU * (k + (i % 4) * 0.25) / 5;
-                const Vec3 n = add(add({}, p, std::cos(a)), q, std::sin(a));
-                tuft(add(rig.tail[i], n, R * 0.5), nrm(add(n, t, 1.0), n), R * 0.6 + 6.5 * f * len, std::min(R * 0.7, 5.5));
             }
         }
         blurSDF(xA_.data(), 1, nullptr);
@@ -1534,7 +1486,7 @@ private:
                 int k = std::min(TAIL_N - 1, static_cast<int>(std::floor(u)));
                 Proj2 f = project(lerpV(rig.tail[k], rig.tail[k + 1], u - k));
                 ctx.moveTo(f.x + 3.2, f.y);
-                ctx.arc(f.x, f.y, SolvedRig::tailR(u) + 0.9 + (custom_ ? 7.5 * g_look.fluff() : 0.0), 0.0, TAU);
+                ctx.arc(f.x, f.y, SolvedRig::tailR(u) + 0.9, 0.0, TAU);
             }
             ctx.fill();
         }
@@ -1892,7 +1844,7 @@ private:
                     Proj2 p0; double rBase = 0.0;
                     double vis = tailVisAt(u, p0, rBase);
                     if (vis <= 0.02) continue;
-                    double r0 = (rBase + padR + (custom_ ? 7.5 * g_look.fluff() * smooth(u, 1.0, 6.0) : 0.0)) * vis; // couvre aussi les mèches
+                    double r0 = (rBase + padR) * vis;
                     ctx.moveTo(p0.x + r0, p0.y);
                     ctx.arc(p0.x, p0.y, r0, 0.0, TAU);
                 }
@@ -2001,7 +1953,9 @@ private:
                     constexpr int kHeadMask    = (1 << PART_SKULL) | (1 << PART_EARL) | (1 << PART_EARR);
                     constexpr int kSkipNonHead = ~kHeadMask;
                     if (!frontPawsOverHead) {
-                        return 1.0 - occlusionAt(pt.x, pt.y, pt.depth + 2.0, kBodyMask, 2.5);
+                        if (!custom_) return 1.0 - occlusionAt(pt.x, pt.y, pt.depth + 2.0, kBodyMask, 2.5);
+                        double v = 1.0 - occlusionAt(pt.x, pt.y, pt.depth + 2.0 + 7.5 * g_look.fluff(), kBodyMask, 2.5);
+                        return v * smooth(v, 0.15, 0.6); // pas de petit point isolé quand le poil long couvre la patte
                     }
                     // Second pass over head: only activate where the raised front paw actually overlaps
                     // and sits closer than the skull/ears (e.g., GroomPaw / PawSwat), never touching cheeks in Sleep.
