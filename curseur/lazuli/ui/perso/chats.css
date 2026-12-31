@@ -2,6 +2,9 @@
    Tout est coupé par html.sans-chats (perso/chats.js, bouton dans Personnalisation → Curseur). Décor seulement : rien n'est cliquable. */
 /* Menu : deux oreilles sur la rubrique ouverte */
 html:not(.sans-chats) .side .nv.on::after { content: ""; position: absolute; left: 12px; bottom: 100%; width: 42px; height: 9.5px; background: inherit; -webkit-mask: url(chats/oreilles.svg) center bottom / contain no-repeat; pointer-events: none; }
+/* dans une famille ouverte : à droite, pour ne pas toucher l'icône du dessus ; la liste laisse dépasser les oreilles de sa première ligne */
+html:not(.sans-chats, .nav-mini) .side .nv-fam.open > .nv-fl { overflow: clip !important; overflow-clip-margin: 10px; }
+html:not(.sans-chats, .nav-mini) .side .nv-fl .nv.on::after { left: auto; right: 14px; }
 html.nav-mini:not(.sans-chats) .side .nv.on::after { left: calc(50% - 21px); }
 /* Bas du menu : un chat roulé en boule, à peine visible */
 html:not(.sans-chats) #nv-fold { position: relative; }
