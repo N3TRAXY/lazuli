@@ -43,7 +43,7 @@
   });
 
   // ---------- Fichiers ----------
-  let busy = false, halt = false; const MAXGET = 700 * 1048576; // au-delà, la mémoire du téléphone ne suit plus
+  let busy = false, halt = false; const APK = () => !!window.LzNative?.saveStart, MAXGET = () => (APK() ? 8192 : 700) * 1048576; // navigateur : au-delà, la mémoire du téléphone ne suit plus. Appli Android : écrit au fur et à mesure
   $('#xferp').addEventListener('click', () => { if (busy) { halt = true; T('Arrêt…'); } });
   window.xferLoad = async () => {
     const L = $('#xferl'); L.innerHTML = '<p class="muted pwmsg">Chargement…</p>';
@@ -55,21 +55,24 @@
   const prog = (t, p) => { const d = $('#xferp'); d.hidden = !t; d.textContent = t ? `${t} ${Math.round(p * 100)} % — toucher ici pour annuler` : ''; };
   $('#xferl').addEventListener('click', async ev => {
     const b = ev.target.closest('button[data-get]'); if (!b) return; if (busy) return T('Un transfert est déjà en cours : attends la fin ou annule-le.');
-    if (+b.dataset.size > MAXGET) return T('Trop gros pour ce téléphone (700 Mo au plus).');
+    if (+b.dataset.size > MAXGET()) return T(APK() ? 'Trop gros pour ce téléphone (8 Go au plus).' : 'Trop gros pour ce téléphone (700 Mo au plus).');
+    const apk = APK(), name = b.dataset.name; if (apk) { const r = LzNative.saveStart(name); if (r !== 'ok') return T(r === 'perm' ? 'Autorise l\'enregistrement, puis touche encore « Télécharger ».' : 'Android refuse d\'enregistrer ce fichier.'); }
     busy = true; halt = false; b.disabled = true; const parts = []; const sz = +b.dataset.size;
     try {
       let i = 0, n = 1;
       do {
         if (halt) throw new Error('Réception annulée.');
         const r = await rpc('xferGet', b.dataset.get, i); if (!r || r.error) throw new Error(r?.error || 'Échec.');
-        n = r.n; const s = atob(r.b64), u = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); parts.push(u);
+        n = r.n; if (apk) { if (!LzNative.saveChunk(r.b64)) throw new Error('Écriture impossible : il ne reste peut-être plus de place sur le téléphone.'); prog('Réception…', (i + 1) / n); continue; }
+        const s = atob(r.b64), u = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); parts.push(u);
         prog('Réception…', (i + 1) / n);
       } while (++i < n);
-      const blob = new Blob(parts), name = b.dataset.name, f = new File([blob], name);
+      if (apk) { if (!LzNative.saveEnd(true)) throw new Error('Le fichier n\'a pas pu être enregistré.'); return T('Enregistré dans Téléchargements : ' + name); }
+      const blob = new Blob(parts), f = new File([blob], name);
       if (navigator.canShare?.({ files: [f] }) && sz > 0) { try { await navigator.share({ files: [f] }); prog(); busy = false; b.disabled = false; return; } catch {} }
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       T('Fichier reçu : ' + name);
-    } catch (e) { T(e.message || 'Échec.'); } finally { prog(); busy = false; b.disabled = false; }
+    } catch (e) { if (apk) LzNative.saveEnd(false); T(e.message || 'Échec.'); } finally { prog(); busy = false; b.disabled = false; }
   });
   $('#xferpick').onclick = () => $('#xferin').click();
   $('#xferin').addEventListener('change', async () => {

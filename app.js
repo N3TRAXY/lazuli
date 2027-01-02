@@ -313,7 +313,7 @@ function pwDraw() {
 }
 function pwActs(e) {
   const b = (f, a, t) => `<button data-f="${f}" data-do="${a}">${t}</button>`;
-  if (e.type === 'card') return `<div class="pwa">${b('card.number', 'copy', 'Copier le n°')}${b('card.number', 'type', 'Taper le n° sur le PC')}${b('card.code', 'copy', 'Copier le code')}</div>`;
+  if (e.type === 'card') return `<div class="pwa">${b('card.number', 'copy', 'Copier le n°')}${b('card.number', 'type', 'Taper le n° sur le PC')}${b('card.cvc', 'copy', 'Copier le code')}</div>`;
   if (e.type === 'note') return `<div class="pwa">${b('note', 'copy', 'Copier la note')}${b('note', 'type', 'Taper sur le PC')}</div>`;
   return `<div class="pwa">${e.user ? b('user', 'type', 'Taper l\'identifiant') : ''}${b('pass', 'type', 'Taper le mot de passe')}${e.totp ? b('totp', 'type', 'Taper le code 2FA') : ''}${e.user ? b('user', 'copy', 'Copier l\'identifiant') : ''}${b('pass', 'copy', 'Copier le mot de passe')}${e.totp ? b('totp', 'copy', 'Copier le code 2FA') : ''}</div>`;
 }
@@ -444,7 +444,7 @@ async function netConnect(code, auto) {
     const ok = await new Promise(r => { const t = setTimeout(() => r(false), 20000); const f = () => { const c = pc?.connectionState; if (c === 'connected') { clearTimeout(t); r(true); } else if (c === 'failed' || c === 'closed' || !pc) { clearTimeout(t); r(false); } }; pc.addEventListener('connectionstatechange', f); f(); });
     if (!ok) throw new Error(NOLINK);
     linked = true;
-    NET = { code, re: !!(a.re && rec.trust) }; hello = { pc: clip(a.pc), screens: Array.isArray(a.screens) ? a.screens : [] }; prefs.screen = String(a.screen || '');
+    NET = { code, re: !!(a.re && (a.trust || rec.trust)) }; hello = { pc: clip(a.pc), screens: Array.isArray(a.screens) ? a.screens : [] }; prefs.screen = String(a.screen || '');
     Object.assign(rec, { name: clip(a.pc) || rec.name, last: Date.now(), screen: prefs.screen }); if (a.trust) rec.trust = a.trust;
     savePc(rec); $('#pc').textContent = hello.pc;
     enterSession();
